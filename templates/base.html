@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}LexDesk{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+  <!-- ── Navbar ──────────────────────────────────────────────────────────── -->
+  {% if session.get('lawyer_id') %}
+  <nav class="navbar-apple">
+    <a href="{{ url_for('dashboard') }}" class="nav-brand">Lex<span>Desk</span></a>
+    <div class="nav-links">
+      <a href="{{ url_for('dashboard') }}"
+         class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
+        Dashboard
+      </a>
+      <a href="{{ url_for('reminders_dashboard') }}"
+         class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
+        📅 Reminders
+      </a>
+      <a href="{{ url_for('profile') }}"
+         class="nav-link-item {% if request.endpoint == 'profile' %}active{% endif %}">
+        Profile
+      </a>
+      <a href="{{ url_for('register') }}"
+         class="nav-link-item {% if request.endpoint == 'register' %}active{% endif %}"
+         title="Register a new lawyer account">
+        + New Account
+      </a>
+      <a href="{{ url_for('logout') }}" class="nav-link-item">Logout</a>
+      <div class="nav-avatar" title="{{ session.lawyer }}">
+        {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+
+  <!-- ── Flash Messages ──────────────────────────────────────────────────── -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div style="max-width:1100px;margin:1rem auto;padding:0 1.5rem;">
+        {% for cat, msg in messages %}
+          <div class="alert-apple alert-{{ 'success' if cat == 'success' else 'error' }}">
+            {{ '✓' if cat == 'success' else '✕' }} {{ msg }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- ── Content ─────────────────────────────────────────────────────────── -->
+  {% block content %}{% endblock %}
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

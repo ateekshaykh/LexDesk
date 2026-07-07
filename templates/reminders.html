@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}Reminders — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper">
+
+  <!-- Header -->
+  <p class="page-subtitle">Scheduled Notifications</p>
+  <h1 class="page-title">Hearing Reminder Service 📅</h1>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">
+    Sends WhatsApp reminders to clients before their scheduled hearings.
+  </p>
+
+  <!-- ── Status Banner ──────────────────────────────────────────────────── -->
+  {% if cfg.reminders_enabled %}
+  <div class="agent-status-bar agent-on">
+  {% else %}
+  <div class="agent-status-bar agent-off">
+  {% endif %}
+    <div class="agent-status-left">
+      {% if cfg.reminders_enabled %}
+      <div class="agent-pulse pulse-green"></div>
+      {% else %}
+      <div class="agent-pulse pulse-grey"></div>
+      {% endif %}
+      <div>
+        <div class="agent-status-title">
+          {% if cfg.reminders_enabled %}Service is Running{% else %}Service is Paused{% endif %}
+        </div>
+        <div class="agent-status-meta">
+          Checks every hour &nbsp;·&nbsp;
+          Next run:
+          {% if next_run %}{{ next_run.strftime('%d %b %Y, %H:%M') }}{% else %}—{% endif %}
+          &nbsp;·&nbsp;
+          Last run: {% if cfg.last_run %}{{ cfg.last_run }}{% else %}Never{% endif %}
+        </div>
+      </div>
+    </div>
+    <form method="POST" action="{{ url_for('reminders_toggle') }}">
+      {% if cfg.reminders_enabled %}
+      <button type="submit" class="btn-apple btn-pause">⏸ Pause</button>
+      {% else %}
+      <button type="submit" class="btn-apple btn-resume">▶ Enable</button>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- ── Stats ──────────────────────────────────────────────────────────── -->
+  <div class="stats-row" style="margin-top:1.25rem;">
+    <div class="stat-card">
+      <div class="stat-icon">📨</div>
+      <div class="stat-label">Emails Sent</div>
+      <div class="stat-value stat-green">{{ total_sent }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⏭</div>
+      <div class="stat-label">Skipped</div>
+      <div class="stat-value stat-grey">{{ total_skipped }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">❌</div>
+      <div class="stat-label">Failed</div>
+      <div class="stat-value stat-red">{{ total_failed }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🔬</div>
+      <div class="stat-label">Dry Runs</div>
+      <div class="stat-value stat-blue">{{ total_dry }}</div>
+    </div>
+  </div>
+
+  <!-- ── Two Column Grid ────────────────────────────────────────────────── -->
+  <div class="agent-grid">
+
+    <!-- Left: Trigger + Pending -->
+    <div class="agent-col">
+
+      <!-- Manual Trigger -->
+      <div class="profile-card">
+        <div class="section-label">⚡ Manual Trigger</div>
+        <p class="agent-hint">
+          Use <strong>Dry Run</strong> to test which cases would receive reminders
+          without actually sending any WhatsApp messages.
+          Use <strong>Live Run</strong> to send real messages.
+        </p>
+        <div class="agent-trigger-btns">
+          <form method="POST" action="{{ url_for('reminders_run_now') }}">
+            <input type="hidden" name="dry_run" value="1" />
+            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+              🔬 Dry Run
+            </button>
+          </form>
+          <form method="POST" action="{{ url_for('reminders_run_now') }}"
+                onsubmit="return confirm('This will send REAL WhatsApp messages to clients. Continue?');">
+            <input type="hidden" name="dry_run" value="0" />
+            <button type="submit" class="btn-apple btn-primary-apple btn-sm">
+              📧 Send Emails
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Pending -->
+      <div class="profile-card">
+        <div class="section-label">
+          ⏳ Pending Reminders
+          <span class="section-label-note">Active cases not yet reminded</span>
+        </div>
+
+        {% if upcoming_pending %}
+          {% for case in upcoming_pending %}
+          <div class="detail-row pending-row">
+            <div>
+              <div class="pending-title">{{ case.title }}</div>
+              <div class="pending-meta">{{ case.client_name }} · {{ case.client_phone }}</div>
+            </div>
+            <div class="pending-date">
+              {% if case.hours_away >= 0 %}
+                <span class="{% if case.hours_away <= 24 %}date-urgent{% else %}date-normal{% endif %}">
+                  {{ case.hearing_date }}
+                  {% if case.time_display %}
+                    <span class="date-time-display">@ {{ case.time_display }}</span>
+                  {% endif %}
+                </span>
+                <span class="date-hours">
+                  {% if case.hours_away < 1 %}
+                    {{ (case.hours_away * 60) | round | int }} min away
+                  {% elif case.hours_away < 24 %}
+                    {{ case.hours_away }}h away
+                  {% else %}
+                    {{ (case.hours_away / 24) | round(1) }} days away
+                  {% endif %}
+                </span>
+              {% else %}
+                <span class="date-overdue">
+                  Overdue by {{ (case.hours_away * -1) | round(1) }}h
+                </span>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-pending">
+            ✅ No pending reminders — all caught up.
+          </div>
+        {% endif %}
+      </div>
+
+    </div>
+
+    <!-- Right: Config -->
+    <div class="agent-col">
+      <div class="profile-card">
+        <div class="section-label">⚙️ Configuration</div>
+
+        <form method="POST" action="{{ url_for('reminders_config_save') }}">
+
+          <!-- Timing -->
+          <div class="form-group">
+            <label class="form-label" for="reminder_hours_before">
+              First Reminder — Hours Before Hearing
+            </label>
+            <input class="form-control-apple" type="number"
+                   id="reminder_hours_before" name="reminder_hours_before"
+                   min="1" max="168" value="{{ cfg.reminder_hours_before }}" />
+            <p class="field-hint">Default 24h. Set 48 for two days before, etc.</p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="second_reminder_hours">
+              Second Reminder — Hours Before Hearing
+            </label>
+            <input class="form-control-apple" type="number"
+                   id="second_reminder_hours" name="second_reminder_hours"
+                   min="0" max="24" value="{{ cfg.second_reminder_hours }}" />
+            <p class="field-hint">Set 0 to disable. E.g. 2 = urgent reminder 2h before.</p>
+          </div>
+
+          <div style="border-top:1px solid var(--border);margin:1.25rem 0;"></div>
+
+          <!-- Brevo — env vars only, not stored in DB -->
+          <div class="section-label" style="margin-bottom:.75rem;">📧 Brevo Email</div>
+
+          <div class="wa-setup-hint">
+            <strong>Brevo credentials are stored as environment variables — not here.</strong><br>
+            To set them: Go to your <strong>Render dashboard → LexDesk service →
+            Environment</strong> and add these three variables:<br><br>
+            <code class="inline-code">BREVO_API_KEY</code> — your API key from
+            <a href="https://app.brevo.com" target="_blank" class="link-apple">app.brevo.com</a>
+            → Settings → API Keys<br>
+            <code class="inline-code">BREVO_SENDER_EMAIL</code> — verified sender email
+            from Brevo → Settings → Senders &amp; IP<br>
+            <code class="inline-code">BREVO_SENDER_NAME</code> — display name shown to
+            clients (e.g. your law firm name)
+          </div>
+
+          <!-- Live status of env vars -->
+          <div class="detail-section" style="margin-bottom:0;">
+            <div class="detail-row">
+              <span>BREVO_API_KEY</span>
+              {% if cfg.brevo_api_key %}
+                <strong class="cd-sent">✓ Set</strong>
+              {% else %}
+                <strong class="cd-notsent">✗ Not set — add in Render dashboard</strong>
+              {% endif %}
+            </div>
+            <div class="detail-row">
+              <span>BREVO_SENDER_EMAIL</span>
+              {% if cfg.brevo_sender_email %}
+                <strong class="cd-sent">✓ {{ cfg.brevo_sender_email }}</strong>
+              {% else %}
+                <strong class="cd-notsent">✗ Not set — add in Render dashboard</strong>
+              {% endif %}
+            </div>
+            <div class="detail-row">
+              <span>BREVO_SENDER_NAME</span>
+              <strong>{{ cfg.brevo_sender_name or 'LexDesk Reminders (default)' }}</strong>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Service Status</label>
+            <div class="radio-group">
+              <label class="radio-label">
+                <input type="radio" name="reminders_enabled" value="1"
+                       {% if cfg.reminders_enabled %}checked{% endif %} />
+                Enabled
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="reminders_enabled" value="0"
+                       {% if not cfg.reminders_enabled %}checked{% endif %} />
+                Disabled
+              </label>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-apple btn-primary-apple btn-save">
+            💾 Save Configuration
+          </button>
+        </form>
+
+        <!-- Condition list -->
+        <div class="rules-section">
+          <div class="section-label">🔍 Conditions Checked Before Sending</div>
+          {% set conditions = [
+            ("C1", "Case status is Active"),
+            ("C2", "Hearing date is set"),
+            ("C3", "Client email address is set"),
+            ("C4", "Hearing is within the reminder window (future only)"),
+            ("C5", "Reminder has not already been sent for this hearing"),
+            ("C6", "Reminder service is enabled")
+          ] %}
+          {% for code, cond in conditions %}
+          <div class="rule-row">
+            <span class="rule-badge">{{ code }}</span>
+            <span class="rule-text">{{ cond }}</span>
+          </div>
+          {% endfor %}
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Activity Log ───────────────────────────────────────────────────── -->
+  <div class="log-section">
+    <h2 class="log-title">
+      Activity Log
+      <span class="log-subtitle">(last 20 entries)</span>
+    </h2>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Case</th>
+            <th>Client</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Message</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if recent_log %}
+            {% for log in recent_log %}
+            <tr>
+              <td class="log-time">{{ log.timestamp }}</td>
+              <td class="log-case">{{ log.case_title }}</td>
+              <td class="log-client">{{ log.client_name }}</td>
+              <td class="log-phone">{{ log.client_email }}</td>
+              <td>
+                {% if log.status == 'sent' %}
+                  <span class="status-badge status-active">sent</span>
+                {% elif log.status == 'failed' %}
+                  <span class="status-badge status-adjourned">failed</span>
+                {% elif log.status == 'dry_run' %}
+                  <span class="status-badge status-pending">dry run</span>
+                {% else %}
+                  <span class="status-badge status-closed">skipped</span>
+                {% endif %}
+              </td>
+              <td class="log-msg" title="{{ log.message }}">{{ log.message }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="6" class="log-empty">
+                📋 No activity yet. Run a check to see logs here.
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

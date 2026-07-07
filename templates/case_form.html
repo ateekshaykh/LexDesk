@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} Case — LexDesk{% endblock %}
+
+{% set CASE_STAGES = [
+  "Filed", "Under Scrutiny", "First Hearing", "Notice Issued",
+  "Parties Appeared", "Awaiting Documents", "Evidence Stage",
+  "Witness Examination", "Adjourned", "Next Hearing Scheduled",
+  "Final Arguments", "Judgment Reserved", "Judgment Delivered",
+  "Execution Stage", "Appeal Pending", "Stayed", "Disposed", "Closed"
+] %}
+
+{% block content %}
+<div class="page-wrapper" style="max-width:780px;">
+
+  <p class="page-subtitle">
+    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> › {{ action }} Case
+  </p>
+  <h1 class="page-title">{{ action }} Case</h1><br>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">
+    {% if action == "Add" %}Fill in the case details below.
+    {% else %}Update the case information.{% endif %}
+  </p>
+
+  <div class="profile-card">
+    <form method="POST" novalidate>
+
+      <!-- ── Section 1: Case Information ─────────────────────────────────── -->
+      <div class="section-label">📋 Case Information</div>
+
+      <div class="form-group">
+        <label class="form-label" for="title">
+          Case Title <span class="req">*</span>
+        </label>
+        <input class="form-control-apple" type="text" id="title" name="title"
+               value="{{ case.get('title','') }}"
+               placeholder="e.g. State vs. Ramesh Kumar – Theft Case" required />
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="case_number">Case Number</label>
+          <input class="form-control-apple" type="text" id="case_number" name="case_number"
+                 value="{{ case.get('case_number','') }}"
+                 placeholder="e.g. CRL/1234/2024" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fir_number">FIR Number</label>
+          <input class="form-control-apple" type="text" id="fir_number" name="fir_number"
+                 value="{{ case.get('fir_number','') }}"
+                 placeholder="e.g. FIR/456/2024" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="court_name">
+            Court Name <span class="req">*</span>
+          </label>
+          <input class="form-control-apple" type="text" id="court_name" name="court_name"
+                 value="{{ case.get('court_name','') }}"
+                 placeholder="e.g. Bombay High Court" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="court_number">Court / Room Number</label>
+          <input class="form-control-apple" type="text" id="court_number" name="court_number"
+                 value="{{ case.get('court_number','') }}"
+                 placeholder="e.g. Court No. 7" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="hearing_date">Hearing Date</label>
+          <input class="form-control-apple" type="date" id="hearing_date" name="hearing_date"
+                 value="{{ case.get('hearing_date','') }}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hearing_time">Hearing Time</label>
+          <input class="form-control-apple" type="time" id="hearing_time" name="hearing_time"
+                 value="{{ case.get('hearing_time','') }}" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="prev_hearing_date">Previous Hearing Date</label>
+        <input class="form-control-apple" type="date" id="prev_hearing_date"
+               name="prev_hearing_date"
+               value="{{ case.get('prev_hearing_date','') }}" />
+        <p class="field-hint">Optional — record the last adjournment date for reference.</p>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="status">Case Status</label>
+          <select class="form-control-apple" id="status" name="status">
+            {% for s in ['Active', 'Adjourned', 'Closed', 'Pending'] %}
+              <option value="{{ s }}"
+                {% if case.get('status', 'Active') == s %}selected{% endif %}>
+                {{ s }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="stage">Case Stage</label>
+          <select class="form-control-apple" id="stage" name="stage">
+            <option value="">— Select Stage —</option>
+            {% for st in CASE_STAGES %}
+              <option value="{{ st }}"
+                {% if case.get('stage','') == st %}selected{% endif %}>
+                {{ st }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- ── Section 2: Client Information ───────────────────────────────── -->
+      <div class="form-divider"></div>
+      <div class="section-label">👤 Client Information</div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="client_name">
+            Client Name <span class="req">*</span>
+          </label>
+          <input class="form-control-apple" type="text" id="client_name" name="client_name"
+                 value="{{ case.get('client_name','') }}" placeholder="Full name" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="client_phone">
+            Client Phone <span class="req">*</span>
+          </label>
+          <input class="form-control-apple" type="tel" id="client_phone" name="client_phone"
+                 value="{{ case.get('client_phone','') }}" placeholder="+91 98765 43210" required />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="client_email">Client Email</label>
+          <input class="form-control-apple" type="email" id="client_email" name="client_email"
+                 value="{{ case.get('client_email','') }}"
+                 placeholder="client@email.com (optional)" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="client_fees">Fees Charged (₹)</label>
+          <input class="form-control-apple" type="number" id="client_fees" name="client_fees"
+                 value="{{ case.get('client_fees','') }}"
+                 placeholder="e.g. 50000" min="0" step="100" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="client_address">Client Address</label>
+        <textarea class="form-control-apple" id="client_address" name="client_address"
+                  rows="2"
+                  placeholder="Full address — flat/house no., street, city, state, PIN">{{ case.get('client_address','') }}</textarea>
+      </div>
+
+      <!-- ── Section 3: Remarks ───────────────────────────────────────────── -->
+      <div class="form-divider"></div>
+      <div class="section-label">📝 Remarks</div>
+
+      <div class="form-group">
+        <label class="form-label" for="remarks">Notes / Remarks</label>
+        <textarea class="form-control-apple" id="remarks" name="remarks"
+                  rows="3"
+                  placeholder="Any additional notes about this case…">{{ case.get('remarks','') }}</textarea>
+      </div>
+
+      <div class="form-action-row">
+        <button type="submit" class="btn-apple btn-primary-apple btn-save">
+          {{ '💾 Save Case' if action == 'Edit' else '+ Add Case' }}
+        </button>
+        <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple">Cancel</a>
+      </div>
+
+    </form>
+  </div>
+
+</div>
+{% endblock %}

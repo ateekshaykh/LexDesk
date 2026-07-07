@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Documents — {{ case.title }} — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper" style="max-width:820px;">
+
+  <!-- Breadcrumb -->
+  <p class="page-subtitle">
+    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> ›
+    <a href="{{ url_for('view_case', case_id=case.id) }}" class="link-apple">{{ case.title }}</a> ›
+    Documents
+  </p>
+  <h1 class="page-title">Case Documents</h1><br>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">
+    Upload and manage files for <strong>{{ case.title }}</strong>
+  </p>
+
+  <!-- Upload Card -->
+  <div class="profile-card" style="margin-bottom:1.5rem;">
+    <div class="section-label" style="margin-bottom:1rem;">📎 Upload New Document</div>
+
+    <form method="POST" enctype="multipart/form-data" id="upload-form">
+
+      <!-- Drop Zone -->
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="drop-zone-icon">📁</div>
+        <div class="drop-zone-text">Click to browse or drag & drop a file here</div>
+        <div class="drop-zone-sub">PDF, PNG, JPG, WEBP, DOC, DOCX — max 10 MB</div>
+        <div class="drop-zone-filename" id="chosen-name" style="display:none;"></div>
+        <input type="file" id="file-input" name="file"
+               accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx"
+               style="display:none;" required />
+      </div>
+
+      <!-- Label -->
+      <div class="form-group" style="margin-top:1rem;">
+        <label class="form-label" for="label">Document Label <span style="color:var(--text-tertiary);font-weight:400;">(optional)</span></label>
+        <input class="form-control-apple" type="text" id="label" name="label"
+               placeholder="e.g. Bail Application, FIR Copy, Witness Statement" />
+      </div>
+
+      <!-- Progress bar (hidden by default) -->
+      <div id="upload-progress" style="display:none;margin-bottom:.75rem;">
+        <div style="height:4px;background:var(--border);border-radius:4px;overflow:hidden;">
+          <div id="progress-bar" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .3s ease;"></div>
+        </div>
+        <div style="font-size:12px;color:var(--text-tertiary);margin-top:4px;">Uploading…</div>
+      </div>
+
+      <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
+        <button type="submit" class="btn-apple btn-primary-apple" id="upload-btn"
+                style="width:auto;padding:10px 28px;">
+          ⬆ Upload File
+        </button>
+        <a href="{{ url_for('view_case', case_id=case.id) }}"
+           class="btn-apple btn-secondary-apple">← Back to Case</a>
+      </div>
+
+    </form>
+  </div>
+
+  <!-- Documents List -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+    <h2 style="font-family:var(--font-display);font-size:1.15rem;font-weight:400;letter-spacing:-0.02em;">
+      Uploaded Files
+      <span style="font-family:var(--font);font-size:13px;color:var(--text-tertiary);font-weight:400;margin-left:6px;">
+        ({{ documents | length }})
+      </span>
+    </h2>
+  </div>
+
+  {% if documents %}
+    <div class="docs-grid">
+      {% for doc in documents %}
+      <div class="doc-card">
+
+        <!-- Icon by type -->
+        <div class="doc-icon">
+          {% if doc.ext == 'pdf' %}📄
+          {% elif doc.ext in ['png','jpg','jpeg','gif','webp'] %}🖼
+          {% elif doc.ext in ['doc','docx'] %}📝
+          {% else %}📎{% endif %}
+        </div>
+
+        <div class="doc-info">
+          <div class="doc-label" title="{{ doc.label }}">{{ doc.label }}</div>
+          <div class="doc-meta">
+            <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
+            &nbsp;{{ human_size(doc.size_bytes) }}
+            &nbsp;·&nbsp;{{ doc.uploaded_at[:10] }}
+          </div>
+          <div class="doc-orig" title="{{ doc.orig_name }}">{{ doc.orig_name }}</div>
+        </div>
+
+        <div class="doc-actions">
+          <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
+             class="action-btn" title="Download">⬇</a>
+          <form method="POST" action="{{ url_for('delete_doc', doc_id=doc.id) }}"
+                onsubmit="return confirm('Delete \'{{ doc.orig_name }}\'? This cannot be undone.');"
+                style="display:inline;">
+            <button type="submit" class="action-btn danger" title="Delete">🗑</button>
+          </form>
+        </div>
+
+      </div>
+      {% endfor %}
+    </div>
+
+  {% else %}
+    <div class="empty-docs">
+      <div style="font-size:2.5rem;margin-bottom:.75rem;">📂</div>
+      <div style="font-weight:500;margin-bottom:.25rem;">No documents yet</div>
+      <div style="font-size:13px;color:var(--text-tertiary);">Upload your first file above to get started.</div>
+    </div>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // ── Drop Zone Behaviour ────────────────────────────────────────────────
+  const zone      = document.getElementById('drop-zone');
+  const input     = document.getElementById('file-input');
+  const chosen    = document.getElementById('chosen-name');
+  const form      = document.getElementById('upload-form');
+  const progress  = document.getElementById('upload-progress');
+  const bar       = document.getElementById('progress-bar');
+
+  input.addEventListener('change', () => {
+    if (input.files[0]) {
+      chosen.textContent = '✓ ' + input.files[0].name;
+      chosen.style.display = 'block';
+      zone.classList.add('has-file');
+    }
+  });
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const dt = e.dataTransfer;
+    if (dt.files.length) {
+      input.files = dt.files;
+      chosen.textContent = '✓ ' + dt.files[0].name;
+      chosen.style.display = 'block';
+      zone.classList.add('has-file');
+    }
+  });
+
+  // ── Fake progress bar on submit ─────────────────────────────────────
+  form.addEventListener('submit', () => {
+    progress.style.display = 'block';
+    let w = 0;
+    const iv = setInterval(() => {
+      w = Math.min(w + Math.random() * 18, 90);
+      bar.style.width = w + '%';
+      if (w >= 90) clearInterval(iv);
+    }, 120);
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,459 @@
+import os
+import uuid
+import io
+from datetime import datetime
+from flask import (Flask, render_template, request, redirect,
+                   url_for, session, flash, send_file)
+from werkzeug.utils import secure_filename
+from apscheduler.schedulers.background import BackgroundScheduler
+
+# ── Database layer (replaces all JSON file helpers) ───────────────────────────
+from database import (
+    init_db,
+    # lawyers
+    load_lawyers, save_lawyer, find_lawyer_by_email, find_lawyer_by_id,
+    update_lawyer,
+    # cases
+    load_cases_for_lawyer, load_all_cases, get_case_by_id,
+    insert_case, update_case, delete_case as db_delete_case,
+    set_reminder_sent, set_second_reminder_sent,
+    reset_reminder_flags, doc_count_by_case,
+    # documents
+    docs_for_case, get_doc_by_id, insert_doc, get_doc_bytes,
+    delete_doc as db_delete_doc, delete_docs_for_case,
+    # reminders
+    load_reminders, append_reminder_log,
+    load_config, save_config,
+)
+from reminder import run_reminders
+
+# ── App setup ─────────────────────────────────────────────────────────────────
+app = Flask(__name__)
+
+# Secret key from environment — never hard-coded
+app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
+
+# ── Upload config ─────────────────────────────────────────────────────────────
+ALLOWED_EXTENSIONS = {"pdf","png","jpg","jpeg","gif","webp","doc","docx"}
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024   # 10 MB
+
+def allowed_file(f):
+    return "." in f and f.rsplit(".",1)[1].lower() in ALLOWED_EXTENSIONS
+
+def human_size(b):
+    for u in ["B","KB","MB"]:
+        if b < 1024: return f"{b:.1f} {u}"
+        b /= 1024
+    return f"{b:.1f} GB"
+
+# ── Database init — runs once on startup ──────────────────────────────────────
+init_db()
+
+# ── APScheduler ───────────────────────────────────────────────────────────────
+scheduler = BackgroundScheduler(daemon=True)
+
+def scheduled_reminder_run():
+    if load_config().get("reminders_enabled", True):
+        print(f"[Reminder] Scheduled run at {datetime.now().strftime('%H:%M:%S')}")
+        print(f"[Reminder] Result: {run_reminders(dry_run=False)}")
+
+scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
+scheduler.start()
+
+# ── Session helpers ───────────────────────────────────────────────────────────
+def get_current_lawyer():
+    lid = session.get("lawyer_id")
+    return find_lawyer_by_id(lid) if lid else None
+
+def login_required():
+    return "lawyer_id" not in session
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  AUTH ROUTES
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/")
+def index():
+    if "lawyer_id" in session:
+        return redirect(url_for("dashboard"))
+    return redirect(url_for("login"))
+
+
+@app.route("/register", methods=["GET","POST"])
+def register():
+    if "lawyer_id" in session:
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        name           = request.form.get("name",            "").strip()
+        email          = request.form.get("email",           "").strip().lower()
+        phone          = request.form.get("phone",           "").strip()
+        bar_number     = request.form.get("bar_number",      "").strip()
+        specialization = request.form.get("specialization",  "").strip()
+        password       = request.form.get("password",        "").strip()
+        confirm        = request.form.get("confirm_password","").strip()
+
+        if not all([name, email, phone, bar_number, password]):
+            flash("All required fields must be filled.", "error")
+            return render_template("register.html")
+        if password != confirm:
+            flash("Passwords do not match.", "error")
+            return render_template("register.html")
+        if len(password) < 6:
+            flash("Password must be at least 6 characters.", "error")
+            return render_template("register.html")
+        if find_lawyer_by_email(email):
+            flash("An account with this email already exists. Please log in.", "error")
+            return render_template("register.html")
+
+        new_lawyer = {
+            "id":             str(uuid.uuid4())[:8],
+            "name":           name,
+            "email":          email,
+            "phone":          phone,
+            "bar_number":     bar_number,
+            "specialization": specialization,
+            "password":       password,
+            "registered_at":  datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        save_lawyer(new_lawyer)
+        flash(f"Account created for {name}! Please log in.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET","POST"])
+def login():
+    if "lawyer_id" in session:
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        email    = request.form.get("email",    "").strip().lower()
+        password = request.form.get("password", "").strip()
+        lawyer   = find_lawyer_by_email(email)
+
+        if lawyer and lawyer["password"] == password:
+            session["lawyer_id"] = lawyer["id"]
+            session["lawyer"]    = lawyer["name"]
+            flash(f"Welcome back, {lawyer['name']}!", "success")
+            return redirect(url_for("dashboard"))
+
+        flash("Invalid email or password.", "error")
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have been logged out.", "success")
+    return redirect(url_for("login"))
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  DASHBOARD
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/dashboard")
+def dashboard():
+    if login_required(): return redirect(url_for("login"))
+    lawyer    = get_current_lawyer()
+    lid       = session["lawyer_id"]
+    cases     = load_cases_for_lawyer(lid)
+
+    total    = len(cases)
+    active   = sum(1 for c in cases if c["status"] == "Active")
+    closed   = sum(1 for c in cases if c["status"] == "Closed")
+    today    = datetime.now().date()
+    upcoming = sum(1 for c in cases
+                   if c.get("hearing_date")
+                   and datetime.strptime(c["hearing_date"],"%Y-%m-%d").date() >= today
+                   and c["status"] == "Active")
+    reminders_sent = sum(1 for c in cases if c.get("reminder_sent"))
+    today_str      = datetime.now().strftime("%Y-%m-%d")
+    doc_counts     = doc_count_by_case(lid)
+
+    return render_template("dashboard.html", lawyer=lawyer, cases=cases,
+                           total=total, active=active, closed=closed,
+                           upcoming=upcoming, reminders_sent=reminders_sent,
+                           today_str=today_str, doc_counts=doc_counts)
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  CASE ROUTES
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/cases/add", methods=["GET","POST"])
+def add_case():
+    if login_required(): return redirect(url_for("login"))
+    if request.method == "POST":
+        title        = request.form.get("title","").strip()
+        client_name  = request.form.get("client_name","").strip()
+        client_phone = request.form.get("client_phone","").strip()
+        court_name   = request.form.get("court_name","").strip()
+
+        if not all([title, client_name, client_phone, court_name]):
+            flash("Case title, client name, phone, and court name are required.", "error")
+            return render_template("case_form.html", action="Add", case={})
+
+        new_case = {
+            "id":                    str(uuid.uuid4())[:8],
+            "lawyer_id":             session["lawyer_id"],
+            "title":                 title,
+            "case_number":           request.form.get("case_number","").strip(),
+            "fir_number":            request.form.get("fir_number","").strip(),
+            "client_name":           client_name,
+            "client_phone":          client_phone,
+            "client_email":          request.form.get("client_email","").strip(),
+            "client_address":        request.form.get("client_address","").strip(),
+            "client_fees":           request.form.get("client_fees","").strip(),
+            "court_name":            court_name,
+            "court_number":          request.form.get("court_number","").strip(),
+            "hearing_date":          request.form.get("hearing_date","").strip() or None,
+            "hearing_time":          request.form.get("hearing_time","").strip() or None,
+            "prev_hearing_date":     request.form.get("prev_hearing_date","").strip() or None,
+            "status":                request.form.get("status","Active").strip(),
+            "stage":                 request.form.get("stage","").strip(),
+            "remarks":               request.form.get("remarks","").strip(),
+            "reminder_sent":         False,
+            "second_reminder_sent":  False,
+            "created_at":            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        insert_case(new_case)
+        flash(f"Case '{title}' added successfully.", "success")
+        return redirect(url_for("dashboard"))
+
+    return render_template("case_form.html", action="Add", case={})
+
+
+@app.route("/cases/<case_id>")
+def view_case(case_id):
+    if login_required(): return redirect(url_for("login"))
+    case = get_case_by_id(case_id)
+    if not case:
+        flash("Case not found.", "error")
+        return redirect(url_for("dashboard"))
+    return render_template("case_detail.html",
+                           case=case, documents=docs_for_case(case_id))
+
+
+@app.route("/cases/<case_id>/edit", methods=["GET","POST"])
+def edit_case(case_id):
+    if login_required(): return redirect(url_for("login"))
+    case = get_case_by_id(case_id)
+    if not case:
+        flash("Case not found.", "error")
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        updated = {
+            "id":                case_id,
+            "title":             request.form.get("title","").strip(),
+            "case_number":       request.form.get("case_number","").strip(),
+            "fir_number":        request.form.get("fir_number","").strip(),
+            "client_name":       request.form.get("client_name","").strip(),
+            "client_phone":      request.form.get("client_phone","").strip(),
+            "client_email":      request.form.get("client_email","").strip(),
+            "client_address":    request.form.get("client_address","").strip(),
+            "client_fees":       request.form.get("client_fees","").strip(),
+            "court_name":        request.form.get("court_name","").strip(),
+            "court_number":      request.form.get("court_number","").strip(),
+            "hearing_date":      request.form.get("hearing_date","").strip() or None,
+            "hearing_time":      request.form.get("hearing_time","").strip() or None,
+            "prev_hearing_date": request.form.get("prev_hearing_date","").strip() or None,
+            "status":            request.form.get("status","Active").strip(),
+            "stage":             request.form.get("stage","").strip(),
+            "remarks":           request.form.get("remarks","").strip(),
+            "updated_at":        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        update_case(updated)
+        flash("Case updated successfully.", "success")
+        return redirect(url_for("view_case", case_id=case_id))
+
+    return render_template("case_form.html", action="Edit", case=case)
+
+
+@app.route("/cases/<case_id>/delete", methods=["POST"])
+def delete_case(case_id):
+    if login_required(): return redirect(url_for("login"))
+    case = get_case_by_id(case_id)
+    # Documents cascade-delete via FK — no manual cleanup needed
+    db_delete_case(case_id)
+    flash(f"Case '{case['title'] if case else ''}' deleted.", "success")
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/cases/<case_id>/reset_reminder", methods=["POST"])
+def reset_reminder(case_id):
+    if login_required(): return redirect(url_for("login"))
+    reset_reminder_flags(case_id)
+    flash("Reminder flag reset. Will re-send on next scheduled run.", "success")
+    return redirect(url_for("view_case", case_id=case_id))
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  DOCUMENT ROUTES
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/cases/<case_id>/documents", methods=["GET","POST"])
+def case_documents(case_id):
+    if login_required(): return redirect(url_for("login"))
+    case = get_case_by_id(case_id)
+    if not case:
+        flash("Case not found.", "error")
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        if "file" not in request.files:
+            flash("No file selected.", "error")
+            return redirect(request.url)
+        file  = request.files["file"]
+        label = request.form.get("label","").strip()
+        if file.filename == "":
+            flash("No file selected.", "error")
+            return redirect(request.url)
+        if not allowed_file(file.filename):
+            flash("File type not allowed. Allowed: PDF, images, DOC/DOCX.", "error")
+            return redirect(request.url)
+
+        ext         = file.filename.rsplit(".",1)[1].lower()
+        orig_name   = secure_filename(file.filename)
+        stored_name = f"{case_id}_{uuid.uuid4().hex[:8]}.{ext}"
+        file_bytes  = file.read()
+
+        doc = {
+            "id":          str(uuid.uuid4())[:8],
+            "case_id":     case_id,
+            "orig_name":   orig_name,
+            "stored_name": stored_name,
+            "label":       label or orig_name,
+            "ext":         ext,
+            "size_bytes":  len(file_bytes),
+            "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        insert_doc(doc, file_bytes)
+        flash(f"'{orig_name}' uploaded successfully.", "success")
+        return redirect(url_for("case_documents", case_id=case_id))
+
+    return render_template("documents.html", case=case,
+                           documents=docs_for_case(case_id),
+                           human_size=human_size)
+
+
+@app.route("/documents/download/<doc_id>")
+def download_doc(doc_id):
+    if login_required(): return redirect(url_for("login"))
+    file_bytes, orig_name = get_doc_bytes(doc_id)
+    if not file_bytes:
+        flash("Document not found.", "error")
+        return redirect(url_for("dashboard"))
+    return send_file(
+        io.BytesIO(file_bytes),
+        as_attachment=True,
+        download_name=orig_name
+    )
+
+
+@app.route("/documents/delete/<doc_id>", methods=["POST"])
+def delete_doc(doc_id):
+    if login_required(): return redirect(url_for("login"))
+    doc = get_doc_by_id(doc_id)
+    if not doc:
+        flash("Document not found.", "error")
+        return redirect(url_for("dashboard"))
+    db_delete_doc(doc_id)
+    flash(f"'{doc['orig_name']}' deleted.", "success")
+    return redirect(url_for("case_documents", case_id=doc["case_id"]))
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  REMINDER ROUTES
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/reminders")
+def reminders_dashboard():
+    if login_required(): return redirect(url_for("login"))
+    cfg       = load_config()
+    reminders = load_reminders()
+    lid       = session["lawyer_id"]
+    cases     = load_cases_for_lawyer(lid)
+
+    total_sent    = sum(1 for r in reminders if r["status"] == "sent")
+    total_failed  = sum(1 for r in reminders if r["status"] == "failed")
+    total_skipped = sum(1 for r in reminders if r["status"] == "skipped")
+    total_dry     = sum(1 for r in reminders if r["status"] == "dry_run")
+
+    from reminder import parse_hearing_datetime, format_time_display
+    now = datetime.now()
+    upcoming_pending = []
+    for c in cases:
+        if c["status"] != "Active" or not c.get("hearing_date"): continue
+        if c.get("reminder_sent"): continue
+        hd = parse_hearing_datetime(c)
+        if hd is None: continue
+        hours_away   = round((hd - now).total_seconds() / 3600, 1)
+        time_display = format_time_display(c.get("hearing_time",""))
+        upcoming_pending.append({**c, "hours_away": hours_away,
+                                      "time_display": time_display})
+    upcoming_pending.sort(key=lambda x: x.get("hearing_date",""))
+
+    return render_template("reminders.html", cfg=cfg,
+                           total_sent=total_sent, total_failed=total_failed,
+                           total_skipped=total_skipped, total_dry=total_dry,
+                           upcoming_pending=upcoming_pending,
+                           recent_log=list(reversed(reminders[-20:])),
+                           next_run=scheduler.get_job("reminder_job").next_run_time)
+
+
+@app.route("/reminders/run", methods=["POST"])
+def reminders_run_now():
+    if login_required(): return redirect(url_for("login"))
+    dry    = request.form.get("dry_run") == "1"
+    result = run_reminders(dry_run=dry)
+    mode   = "Dry run" if dry else "Live run"
+    flash(f"✅ {mode} complete — Sent: {result['sent']}, "
+          f"Skipped: {result['skipped']}, Failed: {result['failed']}", "success")
+    return redirect(url_for("reminders_dashboard"))
+
+
+@app.route("/reminders/config", methods=["POST"])
+def reminders_config_save():
+    if login_required(): return redirect(url_for("login"))
+    cfg = load_config()
+    cfg["reminder_hours_before"] = int(request.form.get("reminder_hours_before", 24))
+    cfg["second_reminder_hours"] = int(request.form.get("second_reminder_hours", 0))
+    cfg["reminders_enabled"]     = request.form.get("reminders_enabled") == "1"
+    # Brevo credentials are set via environment variables — not saved via the form
+    save_config(cfg)
+    flash("Reminder configuration saved.", "success")
+    return redirect(url_for("reminders_dashboard"))
+
+
+@app.route("/reminders/toggle", methods=["POST"])
+def reminders_toggle():
+    if login_required(): return redirect(url_for("login"))
+    cfg = load_config()
+    cfg["reminders_enabled"] = not cfg.get("reminders_enabled", True)
+    save_config(cfg)
+    flash(f"Reminder service {'enabled' if cfg['reminders_enabled'] else 'paused'}.",
+          "success")
+    return redirect(url_for("reminders_dashboard"))
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  PROFILE
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/profile", methods=["GET","POST"])
+def profile():
+    if login_required(): return redirect(url_for("login"))
+    lawyer = get_current_lawyer()
+    if request.method == "POST":
+        name           = request.form.get("name",           lawyer["name"]).strip()
+        phone          = request.form.get("phone",          lawyer["phone"]).strip()
+        specialization = request.form.get("specialization", "").strip()
+        update_lawyer(lawyer["id"], name, phone, specialization)
+        session["lawyer"] = name
+        flash("Profile updated successfully.", "success")
+        return redirect(url_for("profile"))
+    return render_template("profile.html", lawyer=lawyer)
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000, use_reloader=False)

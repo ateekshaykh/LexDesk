@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}{{ case.title }} — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper cd-wrapper">
+
+  <!-- Breadcrumb -->
+  <p class="page-subtitle">
+    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> › Case Detail
+  </p>
+  <h1 class="page-title cd-title">{{ case.title }}</h1><br>
+  <p class="page-subtitle cd-meta">
+    {% if case.get('case_number') %}Case No: <strong>{{ case.case_number }}</strong>&nbsp;&nbsp;·&nbsp;&nbsp;{% endif %}
+    {% if case.get('fir_number') %}FIR No: <strong>{{ case.fir_number }}</strong>&nbsp;&nbsp;·&nbsp;&nbsp;{% endif %}
+    ID: {{ case.id }}&nbsp;&nbsp;·&nbsp;&nbsp;Added {{ case.created_at[:10] }}
+  </p>
+
+  <!-- Action Buttons -->
+  <div class="cd-actions">
+    <a href="{{ url_for('edit_case', case_id=case.id) }}"
+       class="btn-apple btn-primary-apple btn-sm">✏️ Edit Case</a>
+    <a href="{{ url_for('case_documents', case_id=case.id) }}"
+       class="btn-apple btn-secondary-apple btn-sm">
+      📎 Documents
+      {% if documents %}
+        <span class="doc-pill">{{ documents | length }}</span>
+      {% endif %}
+    </a>
+    <button type="button"
+            class="btn-apple btn-danger-apple btn-sm js-cd-delete"
+            data-url="{{ url_for('delete_case', case_id=case.id) }}">
+      🗑 Delete
+    </button>
+    <a href="{{ url_for('dashboard') }}"
+       class="btn-apple btn-secondary-apple btn-sm">← Back</a>
+  </div>
+
+  <!-- ── Status / Hearing / Court Banner ─────────────────────────────────── -->
+  <div class="cd-banner">
+    <div class="cd-banner-item">
+      <div class="section-label">Status</div>
+      <span class="status-badge status-{{ case.status | lower }}">{{ case.status }}</span>
+    </div>
+    {% if case.get('stage') %}
+    <div class="cd-banner-item">
+      <div class="section-label">Stage</div>
+      <span class="stage-pill">{{ case.stage }}</span>
+    </div>
+    {% endif %}
+    <div class="cd-banner-item">
+      <div class="section-label">Hearing</div>
+      <div class="cd-banner-value">
+        {{ case.hearing_date if case.hearing_date else '—' }}
+        {% if case.hearing_time %} at {{ case.hearing_time }}{% endif %}
+      </div>
+      {% if case.get('prev_hearing_date') %}
+        <div class="cd-banner-sub">Prev: {{ case.prev_hearing_date }}</div>
+      {% endif %}
+    </div>
+    <div class="cd-banner-item">
+      <div class="section-label">Court</div>
+      <div class="cd-banner-value">{{ case.court_name }}</div>
+      {% if case.court_number %}
+        <div class="cd-banner-sub">Court No. {{ case.court_number }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ── Two-column detail grid ───────────────────────────────────────────── -->
+  <div class="cd-grid">
+
+    <!-- Case Information -->
+    <div class="detail-section">
+      <div class="section-label">📋 Case Information</div>
+      <div class="detail-row">
+        <span>Case Number</span>
+        <strong>{{ case.case_number if case.case_number else '—' }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>FIR Number</span>
+        <strong>{{ case.fir_number if case.fir_number else '—' }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Court Name</span>
+        <strong>{{ case.court_name }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Court Number</span>
+        <strong>{{ case.court_number if case.court_number else '—' }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Status</span>
+        <strong>{{ case.status }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Stage</span>
+        <strong>{{ case.stage if case.stage else '—' }}</strong>
+      </div>
+    </div>
+
+    <!-- Client Details -->
+    <div class="detail-section">
+      <div class="section-label">👤 Client Details</div>
+      <div class="detail-row">
+        <span>Name</span>
+        <strong>{{ case.client_name }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Phone</span>
+        <strong>{{ case.client_phone }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Email</span>
+        <strong>{{ case.client_email if case.client_email else '—' }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Fees Charged</span>
+        <strong>
+          {% if case.get('client_fees') %}
+            ₹ {{ "{:,.0f}".format(case.client_fees | float) }}
+          {% else %}—{% endif %}
+        </strong>
+      </div>
+      <div class="detail-row cd-address-row">
+        <span>Address</span>
+        <strong class="cd-address">
+          {{ case.client_address if case.client_address else '—' }}
+        </strong>
+      </div>
+    </div>
+
+    <!-- Hearing Dates -->
+    <div class="detail-section">
+      <div class="section-label">📅 Hearing Schedule</div>
+      <div class="detail-row">
+        <span>Next Hearing</span>
+        <strong>
+          {{ case.hearing_date if case.hearing_date else '—' }}
+          {% if case.hearing_time %} at {{ case.hearing_time }}{% endif %}
+        </strong>
+      </div>
+      <div class="detail-row">
+        <span>Previous Hearing</span>
+        <strong>{{ case.prev_hearing_date if case.get('prev_hearing_date') else '—' }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Case Added</span>
+        <strong>{{ case.created_at[:10] }}</strong>
+      </div>
+      {% if case.get('updated_at') %}
+      <div class="detail-row">
+        <span>Last Updated</span>
+        <strong>{{ case.updated_at[:10] }}</strong>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Documents & Reminders -->
+    <div class="detail-section">
+      <div class="section-label">📎 Documents & Reminders</div>
+      <div class="detail-row">
+        <span>Files Uploaded</span>
+        <strong>{{ documents | length }}</strong>
+      </div>
+      <div class="detail-row">
+        <span>Reminder SMS</span>
+        <strong>
+          {% if case.reminder_sent %}
+            <span class="cd-sent">✓ Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] }}{% endif %}</span>
+          {% else %}
+            <span class="cd-notsent">Not yet</span>
+          {% endif %}
+        </strong>
+      </div>
+      {% if documents %}
+      <div class="detail-row">
+        <span>Quick Access</span>
+        <a href="{{ url_for('case_documents', case_id=case.id) }}"
+           class="link-apple" style="font-size:13px;">View all docs →</a>
+      </div>
+      {% endif %}
+      {% if case.reminder_sent %}
+      <div class="cd-reset-row">
+        <form method="POST" action="{{ url_for('reset_reminder', case_id=case.id) }}">
+          <button type="submit" class="btn-apple btn-secondary-apple"
+                  style="font-size:12px;padding:6px 14px;">
+            ↺ Reset Reminder Flag
+          </button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- ── Recent Documents ─────────────────────────────────────────────────── -->
+  {% if documents %}
+  <div class="detail-section cd-docs-preview">
+    <div class="section-label">📄 Recent Documents</div>
+    {% for doc in documents[-3:] | reverse %}
+    <div class="detail-row">
+      <span>
+        {% if doc.ext == 'pdf' %}📄
+        {% elif doc.ext in ['png','jpg','jpeg','webp'] %}🖼
+        {% else %}📎{% endif %}
+        {{ doc.label }}
+      </span>
+      <div class="cd-doc-actions">
+        <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
+        <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
+           class="action-btn" title="Download">⬇</a>
+      </div>
+    </div>
+    {% endfor %}
+    {% if documents | length > 3 %}
+    <div class="cd-more-docs">
+      <a href="{{ url_for('case_documents', case_id=case.id) }}" class="link-apple">
+        + {{ (documents | length) - 3 }} more document(s) →
+      </a>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- ── Remarks ──────────────────────────────────────────────────────────── -->
+  {% if case.remarks %}
+  <div class="detail-section cd-remarks">
+    <div class="section-label">📝 Remarks</div>
+    <p class="cd-remarks-text">{{ case.remarks }}</p>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Hidden delete form -->
+<form id="cd-delete-form" method="POST" style="display:none;"></form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelector('.js-cd-delete').addEventListener('click', function () {
+    if (confirm('Delete this case and ALL its documents?\nThis cannot be undone.')) {
+      var form = document.getElementById('cd-delete-form');
+      form.action = this.getAttribute('data-url');
+      form.submit();
+    }
+  });
+</script>
+{% endblock %}

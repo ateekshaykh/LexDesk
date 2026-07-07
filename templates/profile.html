@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}My Profile — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper" style="max-width:720px;">
+
+  <p class="page-subtitle">Account Settings</p>
+  <h1 class="page-title">Your Profile</h1><br>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">Manage your personal and professional information.</p>
+
+  <!-- Profile Display Card -->
+  <div class="profile-card">
+    <div class="profile-header">
+      <div class="profile-avatar">{{ lawyer.name[0].upper() }}</div>
+      <div class="profile-meta">
+        <h2>{{ lawyer.name }}</h2>
+        <p>{{ lawyer.email }}</p>
+        <p>{{ lawyer.phone }}</p>
+        <span class="profile-badge">Bar No: {{ lawyer.bar_number }}</span>
+        {% if lawyer.specialization %}
+          <span class="profile-badge" style="margin-left:6px;background:rgba(52,199,89,0.1);color:#1a7a35;">
+            {{ lawyer.specialization }}
+          </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Edit Form -->
+    <form method="POST" action="{{ url_for('profile') }}" novalidate>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="name">Full Name</label>
+          <input class="form-control-apple" type="text" id="name" name="name"
+                 value="{{ lawyer.name }}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="phone">Phone Number</label>
+          <input class="form-control-apple" type="tel" id="phone" name="phone"
+                 value="{{ lawyer.phone }}" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="specialization">Area of Specialization</label>
+        <input class="form-control-apple" type="text" id="specialization" name="specialization"
+               value="{{ lawyer.specialization or '' }}"
+               placeholder="e.g. Criminal Law, Civil Litigation" />
+      </div>
+
+      <!-- Read-only fields -->
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email (cannot change)</label>
+          <input class="form-control-apple" type="email" value="{{ lawyer.email }}" disabled
+                 style="opacity:0.5;cursor:not-allowed;" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Bar Council No. (cannot change)</label>
+          <input class="form-control-apple" type="text" value="{{ lawyer.bar_number }}" disabled
+                 style="opacity:0.5;cursor:not-allowed;" />
+        </div>
+      </div>
+
+      <div style="display:flex;gap:0.75rem;margin-top:1.25rem;">
+        <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;">
+          Save Changes
+        </button>
+        <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple">
+          Cancel
+        </a>
+      </div>
+
+    </form>
+  </div>
+
+  <!-- Account Info -->
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.25rem 1.5rem;box-shadow:var(--shadow-sm);">
+    <p style="font-size:13px;color:var(--text-secondary);">
+      🔒 &nbsp;Account created on <strong>{{ lawyer.registered_at[:10] }}</strong>.
+      To change your password, please contact support (coming in a later module).
+    </p>
+  </div>
+
+</div>
+{% endblock %}

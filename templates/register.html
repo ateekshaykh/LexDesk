@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Create Account — LexDesk{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-card wide">
+
+    <!-- Logo -->
+    <div class="auth-logo">
+      <div class="icon">⚖️</div>
+      <h1>Create your account</h1><br>
+      <p>Set up your LexDesk lawyer profile</p>
+    </div>
+
+    <!-- Flashes (inline for auth pages) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert-apple alert-{{ 'success' if cat == 'success' else 'error' }}">
+            {{ '✓' if cat == 'success' else '✕' }} {{ msg }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('register') }}" novalidate>
+
+      <!-- Row 1 -->
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="name">Full Name <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="text" id="name" name="name"
+                 placeholder="Adv. Riya Sharma" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="email" id="email" name="email"
+                 placeholder="riya@lawfirm.in" required />
+        </div>
+      </div>
+
+      <!-- Row 2 -->
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="phone">Phone Number <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="tel" id="phone" name="phone"
+                 placeholder="+91 98765 43210" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="bar_number">Bar Council Number <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
+                 placeholder="MH/1234/2015" required />
+        </div>
+      </div>
+
+      <!-- Specialization -->
+      <div class="form-group">
+        <label class="form-label" for="specialization">Area of Specialization</label>
+        <input class="form-control-apple" type="text" id="specialization" name="specialization"
+               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" />
+      </div>
+
+      <!-- Passwords -->
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="password">Password <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="password" id="password" name="password"
+                 placeholder="Min. 6 characters" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="confirm_password">Confirm Password <span style="color:var(--danger)">*</span></label>
+          <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
+                 placeholder="Repeat password" required />
+        </div>
+      </div>
+
+      <button type="submit" class="btn-apple btn-primary-apple mt-2">
+        Create Account →
+      </button>
+
+    </form>
+
+    <div class="auth-divider"><span>already have an account?</span></div>
+
+    <div class="text-center">
+      <a href="{{ url_for('login') }}" class="link-apple">Sign in to LexDesk</a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

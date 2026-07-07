@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper">
+
+  <!-- Header -->
+  <p class="page-subtitle">{{ lawyer.registered_at[:10] }}</p>
+  <h1 class="page-title">Good day, {{ lawyer.name.split()[0] }}. 👋</h1><br>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">Here's an overview of your practice.</p>
+
+  <!-- Stats Row -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon">📂</div>
+      <div class="stat-label">Total Cases</div>
+      <div class="stat-value">{{ total }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🟢</div>
+      <div class="stat-label">Active Cases</div>
+      <div class="stat-value">{{ active }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⏳</div>
+      <div class="stat-label">Upcoming Hearings</div>
+      <div class="stat-value">{{ upcoming }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">✅</div>
+      <div class="stat-label">Closed Cases</div>
+      <div class="stat-value">{{ closed }}</div>
+    </div>
+    <div class="stat-card stat-card-link" data-href="{{ url_for('reminders_dashboard') }}">
+      <div class="stat-icon">📧</div>
+      <div class="stat-label">Reminders Sent</div>
+      <div class="stat-value stat-blue">{{ reminders_sent }}</div>
+    </div>
+  </div>
+
+  <!-- Cases Table Header -->
+  <div class="dash-table-header">
+    <h2 class="dash-table-title">All Cases</h2>
+    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-sm">
+      + Add New Case
+    </a>
+  </div>
+
+  <div class="dash-scroll-wrap">
+  <div class="table-card dash-table">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Case Title</th>
+          <th>Client</th>
+          <th>Court</th>
+          <th>Prev Date</th>
+          <th>Hearing Date</th>
+          <th>Time</th>
+          <th>Status</th>
+          <th>Stage</th>
+          <th>Docs</th>
+          <th>Remarks</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if cases %}
+          {% for case in cases %}
+          {% set doc_count = doc_counts.get(case.id, 0) %}
+          <tr>
+            <td class="td-num">{{ loop.index }}</td>
+
+            <td>
+              <a href="{{ url_for('view_case', case_id=case.id) }}" class="case-title-link">
+                {{ case.title }}
+              </a>
+            </td>
+
+            <td>
+              <div class="td-main">{{ case.client_name }}</div>
+              <div class="td-sub">{{ case.client_phone }}</div>
+            </td>
+
+            <td>
+              <div class="td-main">{{ case.court_name }}</div>
+              {% if case.court_number %}
+                <div class="td-sub">Court No. {{ case.court_number }}</div>
+              {% endif %}
+            </td>
+
+            <td>
+              {% if case.get('prev_hearing_date') %}
+                <span class="td-prev-date">{{ case.prev_hearing_date }}</span>
+              {% else %}
+                <span class="td-none">—</span>
+              {% endif %}
+            </td>
+
+            <td>
+              {% if case.hearing_date %}
+                {% if case.hearing_date < today_str %}
+                  <span class="date-overdue">{{ case.hearing_date }}</span>
+                {% elif case.hearing_date == today_str %}
+                  <span class="date-today">Today</span>
+                {% else %}
+                  {{ case.hearing_date }}
+                {% endif %}
+              {% else %}
+                <span class="td-none">—</span>
+              {% endif %}
+            </td>
+
+            <td>{{ case.hearing_time if case.hearing_time else '—' }}</td>
+
+            <td>
+              <span class="status-badge status-{{ case.status | lower }}">
+                {{ case.status }}
+              </span>
+            </td>
+
+            <td>
+              {% if case.get('stage') %}
+                <span class="stage-pill stage-pill-sm">{{ case.stage }}</span>
+              {% else %}
+                <span class="td-none">—</span>
+              {% endif %}
+            </td>
+
+            <!-- Documents column -->
+            <td class="td-docs">
+              <a href="{{ url_for('case_documents', case_id=case.id) }}"
+                 class="doc-count-badge {% if doc_count == 0 %}doc-count-empty{% endif %}"
+                 title="{% if doc_count == 0 %}Upload documents{% else %}{{ doc_count }} document(s) — click to manage{% endif %}">
+                📎 {{ doc_count }}
+              </a>
+            </td>
+
+            <td class="td-remarks">
+              {% if case.remarks %}
+                <span title="{{ case.remarks | e }}">
+                  {{ case.remarks | truncate(40, true, '…') }}
+                </span>
+              {% else %}
+                <span class="td-none">—</span>
+              {% endif %}
+            </td>
+
+            <td>
+              <div class="action-group">
+                <a href="{{ url_for('view_case', case_id=case.id) }}"
+                   class="action-btn" title="View Case">👁</a>
+                <a href="{{ url_for('case_documents', case_id=case.id) }}"
+                   class="action-btn" title="Upload / View Documents">📎</a>
+                <a href="{{ url_for('edit_case', case_id=case.id) }}"
+                   class="action-btn" title="Edit Case">✏️</a>
+                <button type="button"
+                        class="action-btn danger js-delete-btn"
+                        title="Delete Case"
+                        data-url="{{ url_for('delete_case', case_id=case.id) }}"
+                        data-title="{{ case.title | e }}">
+                  🗑
+                </button>
+              </div>
+            </td>
+
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="12" class="td-empty">
+              📂&nbsp; No cases yet.
+              <a href="{{ url_for('add_case') }}" class="link-apple">
+                Add your first case →
+              </a>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  </div><!-- /dash-scroll-wrap -->
+
+  <!-- Hidden delete form — shared, action set by JS -->
+  <form id="delete-form" method="POST" style="display:none;"></form>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Stat card — navigate on click using data-href (no Jinja inside onclick)
+  document.querySelectorAll('.stat-card-link').forEach(function (card) {
+    card.addEventListener('click', function () {
+      window.location.href = card.getAttribute('data-href');
+    });
+  });
+
+  // Delete — read URL and title from data attributes, never from inline JS strings
+  document.querySelectorAll('.js-delete-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var url   = btn.getAttribute('data-url');
+      var title = btn.getAttribute('data-title');
+      if (confirm('Delete case "' + title + '"?\nThis cannot be undone.')) {
+        var form = document.getElementById('delete-form');
+        form.action = url;
+        form.submit();
+      }
+    });
+  });
+</script>
+{% endblock %}

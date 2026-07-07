@@ -1,0 +1,632 @@
+"""
+database.py — PostgreSQL data layer for LexDesk
+─────────────────────────────────────────────────
+Replaces all JSON file helpers (lawyers.json, cases.json,
+documents.json, reminders.json, reminder_config.json).
+
+Connection string is read from the DATABASE_URL environment
+variable — Render sets this automatically when you attach a
+PostgreSQL database to your web service.
+
+For local development, create a .env file with:
+    DATABASE_URL=postgresql://postgres:password@localhost:5432/lexdesk
+
+All public functions return plain Python dicts or lists of dicts
+so the rest of the app (app.py, reminder.py) needs zero changes.
+"""
+
+import os
+import json
+import psycopg2
+import psycopg2.extras
+from datetime import datetime
+
+# ── Connection ─────────────────────────────────────────────────────────────────
+
+def get_conn():
+    """
+    Open and return a new psycopg2 connection.
+    Uses DATABASE_URL environment variable.
+    Render injects this automatically; locally set it in .env.
+    """
+    url = os.environ.get("DATABASE_URL", "")
+    if not url:
+        raise RuntimeError(
+            "DATABASE_URL environment variable is not set. "
+            "Set it in Render dashboard → Environment, or in your local .env file."
+        )
+    # psycopg2 needs postgresql:// not postgres://
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    return psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+
+# ── Schema bootstrap ───────────────────────────────────────────────────────────
+
+def init_db():
+    """
+    Create all tables if they do not already exist.
+    Called once at app startup — safe to call repeatedly (idempotent).
+
+    Tables:
+      lawyers       — one row per registered lawyer account
+      cases         — one row per case, linked to a lawyer by lawyer_id
+      documents     — one row per uploaded file; file bytes stored in the DB
+      reminder_log  — append-only log for every reminder action taken
+      app_config    — single-row key-value store for reminder service config
+    """
+    ddl = """
+    CREATE TABLE IF NOT EXISTS lawyers (
+        id              TEXT PRIMARY KEY,
+        name            TEXT NOT NULL,
+        email           TEXT NOT NULL UNIQUE,
+        phone           TEXT,
+        bar_number      TEXT,
+        specialization  TEXT,
+        password        TEXT NOT NULL,
+        registered_at   TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS cases (
+        id                   TEXT PRIMARY KEY,
+        lawyer_id            TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        title                TEXT NOT NULL,
+        case_number          TEXT,
+        fir_number           TEXT,
+        client_name          TEXT,
+        client_phone         TEXT,
+        client_email         TEXT,
+        client_address       TEXT,
+        client_fees          TEXT,
+        court_name           TEXT,
+        court_number         TEXT,
+        hearing_date         TEXT,
+        hearing_time         TEXT,
+        prev_hearing_date    TEXT,
+        status               TEXT DEFAULT 'Active',
+        stage                TEXT,
+        remarks              TEXT,
+        reminder_sent        BOOLEAN DEFAULT FALSE,
+        reminder_sent_at     TEXT,
+        second_reminder_sent BOOLEAN DEFAULT FALSE,
+        created_at           TEXT,
+        updated_at           TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS documents (
+        id          TEXT PRIMARY KEY,
+        case_id     TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        orig_name   TEXT,
+        stored_name TEXT,
+        label       TEXT,
+        ext         TEXT,
+        size_bytes  INTEGER,
+        file_data   BYTEA,
+        uploaded_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS reminder_log (
+        id           SERIAL PRIMARY KEY,
+        case_id      TEXT,
+        case_title   TEXT,
+        client_name  TEXT,
+        client_email TEXT,
+        status       TEXT,
+        message      TEXT,
+        api_response TEXT,
+        timestamp    TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS app_config (
+        key   TEXT PRIMARY KEY,
+        value TEXT
+    );
+    """
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(ddl)
+    finally:
+        conn.close()
+
+# ── Row → dict helpers ─────────────────────────────────────────────────────────
+
+def _row(r):
+    return dict(r) if r else None
+
+def _rows(rs):
+    return [dict(r) for r in rs] if rs else []
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  LAWYERS
+# ══════════════════════════════════════════════════════════════════════════════
+
+def load_lawyers():
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM lawyers ORDER BY registered_at")
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def save_lawyer(lawyer: dict):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO lawyers
+                        (id, name, email, phone, bar_number,
+                         specialization, password, registered_at)
+                    VALUES
+                        (%(id)s, %(name)s, %(email)s, %(phone)s, %(bar_number)s,
+                         %(specialization)s, %(password)s, %(registered_at)s)
+                """, lawyer)
+    finally:
+        conn.close()
+
+
+def find_lawyer_by_email(email: str):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM lawyers WHERE email = %s", (email,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def find_lawyer_by_id(lid: str):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM lawyers WHERE id = %s", (lid,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def update_lawyer(lid: str, name: str, phone: str, specialization: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE lawyers
+                    SET name = %s, phone = %s, specialization = %s
+                    WHERE id = %s
+                """, (name, phone, specialization, lid))
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  CASES
+# ══════════════════════════════════════════════════════════════════════════════
+
+def load_all_cases():
+    """All cases across all lawyers — used by reminder service."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT * FROM cases
+                ORDER BY COALESCE(hearing_date,'9999-99-99'), created_at
+            """)
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def load_cases_for_lawyer(lawyer_id: str):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT * FROM cases
+                WHERE lawyer_id = %s
+                ORDER BY COALESCE(hearing_date,'9999-99-99'), created_at
+            """, (lawyer_id,))
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def get_case_by_id(case_id: str):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM cases WHERE id = %s", (case_id,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def insert_case(case: dict):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO cases (
+                        id, lawyer_id, title, case_number, fir_number,
+                        client_name, client_phone, client_email,
+                        client_address, client_fees,
+                        court_name, court_number,
+                        hearing_date, hearing_time, prev_hearing_date,
+                        status, stage, remarks,
+                        reminder_sent, second_reminder_sent, created_at
+                    ) VALUES (
+                        %(id)s, %(lawyer_id)s, %(title)s, %(case_number)s,
+                        %(fir_number)s, %(client_name)s, %(client_phone)s,
+                        %(client_email)s, %(client_address)s, %(client_fees)s,
+                        %(court_name)s, %(court_number)s,
+                        %(hearing_date)s, %(hearing_time)s, %(prev_hearing_date)s,
+                        %(status)s, %(stage)s, %(remarks)s,
+                        %(reminder_sent)s, %(second_reminder_sent)s, %(created_at)s
+                    )
+                """, {
+                    "id":                   case.get("id"),
+                    "lawyer_id":            case.get("lawyer_id"),
+                    "title":                case.get("title"),
+                    "case_number":          case.get("case_number",""),
+                    "fir_number":           case.get("fir_number",""),
+                    "client_name":          case.get("client_name",""),
+                    "client_phone":         case.get("client_phone",""),
+                    "client_email":         case.get("client_email",""),
+                    "client_address":       case.get("client_address",""),
+                    "client_fees":          case.get("client_fees",""),
+                    "court_name":           case.get("court_name",""),
+                    "court_number":         case.get("court_number",""),
+                    "hearing_date":         case.get("hearing_date") or None,
+                    "hearing_time":         case.get("hearing_time") or None,
+                    "prev_hearing_date":    case.get("prev_hearing_date") or None,
+                    "status":               case.get("status","Active"),
+                    "stage":                case.get("stage",""),
+                    "remarks":              case.get("remarks",""),
+                    "reminder_sent":        False,
+                    "second_reminder_sent": False,
+                    "created_at":           case.get("created_at",
+                                            datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+                })
+    finally:
+        conn.close()
+
+
+def update_case(case: dict):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE cases SET
+                        title             = %(title)s,
+                        case_number       = %(case_number)s,
+                        fir_number        = %(fir_number)s,
+                        client_name       = %(client_name)s,
+                        client_phone      = %(client_phone)s,
+                        client_email      = %(client_email)s,
+                        client_address    = %(client_address)s,
+                        client_fees       = %(client_fees)s,
+                        court_name        = %(court_name)s,
+                        court_number      = %(court_number)s,
+                        hearing_date      = %(hearing_date)s,
+                        hearing_time      = %(hearing_time)s,
+                        prev_hearing_date = %(prev_hearing_date)s,
+                        status            = %(status)s,
+                        stage             = %(stage)s,
+                        remarks           = %(remarks)s,
+                        updated_at        = %(updated_at)s
+                    WHERE id = %(id)s
+                """, {
+                    "id":               case.get("id"),
+                    "title":            case.get("title"),
+                    "case_number":      case.get("case_number",""),
+                    "fir_number":       case.get("fir_number",""),
+                    "client_name":      case.get("client_name",""),
+                    "client_phone":     case.get("client_phone",""),
+                    "client_email":     case.get("client_email",""),
+                    "client_address":   case.get("client_address",""),
+                    "client_fees":      case.get("client_fees",""),
+                    "court_name":       case.get("court_name",""),
+                    "court_number":     case.get("court_number",""),
+                    "hearing_date":     case.get("hearing_date") or None,
+                    "hearing_time":     case.get("hearing_time") or None,
+                    "prev_hearing_date":case.get("prev_hearing_date") or None,
+                    "status":           case.get("status","Active"),
+                    "stage":            case.get("stage",""),
+                    "remarks":          case.get("remarks",""),
+                    "updated_at":       case.get("updated_at",
+                                        datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+                })
+    finally:
+        conn.close()
+
+
+def delete_case(case_id: str):
+    """Delete case — documents cascade-delete via FK automatically."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM cases WHERE id = %s", (case_id,))
+    finally:
+        conn.close()
+
+
+def set_reminder_sent(case_id: str, sent_at: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE cases
+                    SET reminder_sent = TRUE, reminder_sent_at = %s
+                    WHERE id = %s
+                """, (sent_at, case_id))
+    finally:
+        conn.close()
+
+
+def set_second_reminder_sent(case_id: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE cases SET second_reminder_sent = TRUE WHERE id = %s
+                """, (case_id,))
+    finally:
+        conn.close()
+
+
+def reset_reminder_flags(case_id: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE cases
+                    SET reminder_sent        = FALSE,
+                        reminder_sent_at     = NULL,
+                        second_reminder_sent = FALSE
+                    WHERE id = %s
+                """, (case_id,))
+    finally:
+        conn.close()
+
+
+def doc_count_by_case(lawyer_id: str) -> dict:
+    """Return {case_id: count} for dashboard document badges."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT c.id, COUNT(d.id) AS cnt
+                FROM cases c
+                LEFT JOIN documents d ON d.case_id = c.id
+                WHERE c.lawyer_id = %s
+                GROUP BY c.id
+            """, (lawyer_id,))
+            return {row["id"]: int(row["cnt"]) for row in cur.fetchall()}
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  DOCUMENTS
+#  File bytes stored as BYTEA in PostgreSQL — no uploads/ folder needed.
+#  Documents survive server restarts on Render automatically.
+# ══════════════════════════════════════════════════════════════════════════════
+
+def docs_for_case(case_id: str):
+    """Return document metadata (no file bytes) for a case."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id, case_id, orig_name, stored_name, label,
+                       ext, size_bytes, uploaded_at
+                FROM documents
+                WHERE case_id = %s
+                ORDER BY uploaded_at
+            """, (case_id,))
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def get_doc_by_id(doc_id: str):
+    """Return document metadata (no file bytes)."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id, case_id, orig_name, stored_name, label,
+                       ext, size_bytes, uploaded_at
+                FROM documents WHERE id = %s
+            """, (doc_id,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def get_doc_bytes(doc_id: str):
+    """Return (file_bytes, orig_name) for download."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT file_data, orig_name FROM documents WHERE id = %s",
+                (doc_id,)
+            )
+            row = cur.fetchone()
+            if not row:
+                return None, None
+            return bytes(row["file_data"]), row["orig_name"]
+    finally:
+        conn.close()
+
+
+def insert_doc(doc: dict, file_bytes: bytes):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO documents
+                        (id, case_id, orig_name, stored_name, label,
+                         ext, size_bytes, file_data, uploaded_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                """, (
+                    doc["id"],          doc["case_id"],   doc["orig_name"],
+                    doc["stored_name"], doc["label"],     doc["ext"],
+                    doc["size_bytes"],
+                    psycopg2.Binary(file_bytes),
+                    doc["uploaded_at"]
+                ))
+    finally:
+        conn.close()
+
+
+def delete_doc(doc_id: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM documents WHERE id = %s", (doc_id,))
+    finally:
+        conn.close()
+
+
+def delete_docs_for_case(case_id: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM documents WHERE case_id = %s", (case_id,))
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  REMINDER LOG
+# ══════════════════════════════════════════════════════════════════════════════
+
+def load_reminders():
+    """Return last 200 reminder log entries, oldest first for display."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id, case_id, case_title, client_name, client_email,
+                       status, message, api_response, timestamp
+                FROM reminder_log
+                ORDER BY id DESC LIMIT 200
+            """)
+            rows = _rows(cur.fetchall())
+        # Parse api_response JSON string back to dict
+        for r in rows:
+            if r.get("api_response"):
+                try:
+                    r["api_response"] = json.loads(r["api_response"])
+                except (json.JSONDecodeError, TypeError):
+                    pass
+        return list(reversed(rows))
+    finally:
+        conn.close()
+
+
+def append_reminder_log(case_id, case_title, client_name, client_email,
+                         status, message, api_response=None):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO reminder_log
+                        (case_id, case_title, client_name, client_email,
+                         status, message, api_response, timestamp)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                """, (
+                    case_id, case_title, client_name, client_email,
+                    status, message,
+                    json.dumps(api_response) if api_response else None,
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                ))
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  APP CONFIG
+#  Brevo credentials come from environment variables — NOT stored in the DB.
+#  Only non-sensitive settings (timing, on/off) are stored in app_config.
+# ══════════════════════════════════════════════════════════════════════════════
+
+_CONFIG_DEFAULTS = {
+    "reminder_hours_before": "24",
+    "second_reminder_hours": "2",
+    "reminders_enabled":     "true",
+    "last_run":              "",
+    "total_sent":            "0",
+}
+
+
+def load_config() -> dict:
+    """
+    Load reminder service config.
+
+    Brevo credentials are read ONLY from environment variables:
+      BREVO_API_KEY      — your Brevo API key  (set in Render → Environment)
+      BREVO_SENDER_EMAIL — verified sender email
+      BREVO_SENDER_NAME  — display name (defaults to LexDesk Reminders)
+
+    Non-sensitive timing settings come from the app_config table.
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT key, value FROM app_config")
+            db_cfg = {row["key"]: row["value"] for row in cur.fetchall()}
+    finally:
+        conn.close()
+
+    merged = {**_CONFIG_DEFAULTS, **db_cfg}
+
+    return {
+        "reminder_hours_before": int(merged.get("reminder_hours_before", 24)),
+        "second_reminder_hours": int(merged.get("second_reminder_hours", 2)),
+        "reminders_enabled":     merged.get("reminders_enabled","true").lower() == "true",
+        "last_run":              merged.get("last_run") or None,
+        "total_sent":            int(merged.get("total_sent", 0)),
+
+        # Brevo — environment variables only, never stored in DB
+        "brevo_api_key":      os.environ.get("BREVO_API_KEY",      ""),
+        "brevo_sender_email": os.environ.get("BREVO_SENDER_EMAIL", ""),
+        "brevo_sender_name":  os.environ.get("BREVO_SENDER_NAME",  "LexDesk Reminders"),
+    }
+
+
+def save_config(cfg: dict):
+    """
+    Persist only non-sensitive config to app_config table.
+    Brevo credentials are NEVER written to the database.
+    """
+    saveable = {
+        "reminder_hours_before": str(cfg.get("reminder_hours_before", 24)),
+        "second_reminder_hours": str(cfg.get("second_reminder_hours", 2)),
+        "reminders_enabled":
+            "true" if cfg.get("reminders_enabled", True) else "false",
+        "last_run":   cfg.get("last_run") or "",
+        "total_sent": str(cfg.get("total_sent", 0)),
+    }
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                for key, value in saveable.items():
+                    cur.execute("""
+                        INSERT INTO app_config (key, value) VALUES (%s, %s)
+                        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                    """, (key, value))
+    finally:
+        conn.close()
