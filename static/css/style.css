@@ -73,18 +73,36 @@ a { color: inherit; }
 }
 .nav-brand span { color: var(--accent); }
 
+/* Right-hand group — scrollable links + fixed actions (toggle/avatar) */
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
 /* Nav links — scrollable on mobile */
 .nav-links {
   display: flex;
   align-items: center;
   gap: 0.15rem;
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding: 4px 0;
-  max-width: calc(100vw - 120px);
+  min-width: 0;
 }
 .nav-links::-webkit-scrollbar { display: none; }
+
+/* Actions group — kept outside .nav-links so the avatar dropdown
+   below isn't clipped by that container's scroll box. */
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
 
 .nav-link-item {
   font-size: 13px;

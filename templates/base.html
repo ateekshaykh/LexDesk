@@ -35,35 +35,39 @@
   <nav class="navbar-apple">
     <a href="{{ url_for('dashboard') }}" class="nav-brand">Lex<span>Desk</span></a>
 
-    <div class="nav-links">
-      <a href="{{ url_for('dashboard') }}"
-         class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
-        Dashboard
-      </a>
-      <a href="{{ url_for('reminders_dashboard') }}"
-         class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
-        <i class="fa-solid fa-calendar-days"></i> Reminders
-      </a>
+    <div class="nav-right">
+      <div class="nav-links">
+        <a href="{{ url_for('dashboard') }}"
+           class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
+          Dashboard
+        </a>
+        <a href="{{ url_for('reminders_dashboard') }}"
+           class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
+          <i class="fa-solid fa-calendar-days"></i> Reminders
+        </a>
+      </div>
 
-      <!-- Dark / Light mode toggle -->
-      <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
-        <span class="icon-moon"><i class="fa-solid fa-moon"></i></span>
-        <span class="icon-sun"><i class="fa-solid fa-sun"></i></span>
-      </button>
-
-      <!-- Avatar — click to open Profile / Logout -->
-      <div class="nav-avatar-wrap">
-        <button type="button" class="nav-avatar" id="avatar-btn"
-                title="{{ session.lawyer }}" aria-haspopup="true" aria-expanded="false">
-          {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+      <div class="nav-actions">
+        <!-- Dark / Light mode toggle -->
+        <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+          <span class="icon-moon"><i class="fa-solid fa-moon"></i></span>
+          <span class="icon-sun"><i class="fa-solid fa-sun"></i></span>
         </button>
-        <div class="nav-avatar-menu" id="avatar-menu">
-          <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">
-            <i class="fa-solid fa-user"></i> Profile
-          </a>
-          <a href="{{ url_for('logout') }}" class="nav-avatar-menu-item">
-            <i class="fa-solid fa-right-from-bracket"></i> Logout
-          </a>
+
+        <!-- Avatar — click to open Profile / Logout -->
+        <div class="nav-avatar-wrap">
+          <button type="button" class="nav-avatar" id="avatar-btn"
+                  title="{{ session.lawyer }}" aria-haspopup="true" aria-expanded="false">
+            {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+          </button>
+          <div class="nav-avatar-menu" id="avatar-menu">
+            <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">
+              <i class="fa-solid fa-user"></i> Profile
+            </a>
+            <a href="{{ url_for('logout') }}" class="nav-avatar-menu-item">
+              <i class="fa-solid fa-right-from-bracket"></i> Logout
+            </a>
+          </div>
         </div>
       </div>
     </div>
