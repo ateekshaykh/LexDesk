@@ -44,16 +44,6 @@
          class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
         <i class="fa-solid fa-calendar-days"></i> Reminders
       </a>
-      <a href="{{ url_for('profile') }}"
-         class="nav-link-item {% if request.endpoint == 'profile' %}active{% endif %}">
-        Profile
-      </a>
-      <a href="{{ url_for('register') }}"
-         class="nav-link-item {% if request.endpoint == 'register' %}active{% endif %}"
-         title="Register a new lawyer account">
-        + New Account
-      </a>
-      <a href="{{ url_for('logout') }}" class="nav-link-item">Logout</a>
 
       <!-- Dark / Light mode toggle -->
       <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
@@ -61,8 +51,20 @@
         <span class="icon-sun"><i class="fa-solid fa-sun"></i></span>
       </button>
 
-      <div class="nav-avatar" title="{{ session.lawyer }}">
-        {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+      <!-- Avatar — click to open Profile / Logout -->
+      <div class="nav-avatar-wrap">
+        <button type="button" class="nav-avatar" id="avatar-btn"
+                title="{{ session.lawyer }}" aria-haspopup="true" aria-expanded="false">
+          {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+        </button>
+        <div class="nav-avatar-menu" id="avatar-menu">
+          <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">
+            <i class="fa-solid fa-user"></i> Profile
+          </a>
+          <a href="{{ url_for('logout') }}" class="nav-avatar-menu-item">
+            <i class="fa-solid fa-right-from-bracket"></i> Logout
+          </a>
+        </div>
       </div>
     </div>
   </nav>
@@ -112,6 +114,34 @@
             localStorage.removeItem('lexdesk-theme');
           }
         } catch (e) {}
+      });
+    })();
+  </script>
+
+  <!-- ── Avatar dropdown (Profile / Logout) ──────────────────────────────── -->
+  <script>
+    (function () {
+      var btn  = document.getElementById('avatar-btn');
+      var menu = document.getElementById('avatar-menu');
+      if (!btn || !menu) return;
+
+      function closeMenu() {
+        menu.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var isOpen = menu.classList.toggle('open');
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+
+      document.addEventListener('click', function (e) {
+        if (!menu.contains(e.target) && e.target !== btn) closeMenu();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeMenu();
       });
     })();
   </script>

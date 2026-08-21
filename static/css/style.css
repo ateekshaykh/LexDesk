@@ -100,15 +100,52 @@ a { color: inherit; }
 .nav-link-item:hover  { color: var(--text-primary); background: rgba(0,0,0,0.05); }
 .nav-link-item.active { color: var(--accent); background: var(--accent-light); }
 
+.nav-avatar-wrap { position: relative; flex-shrink: 0; }
+
 .nav-avatar {
   width: 30px; height: 30px;
   background: var(--accent);
+  border: none;
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   color: white; font-size: 12px; font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
+  transition: var(--transition);
 }
+.nav-avatar:hover, .nav-avatar[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--accent-light); }
+
+.nav-avatar-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 170px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 1100;
+}
+.nav-avatar-menu.open { display: flex; }
+
+.nav-avatar-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: var(--transition);
+}
+.nav-avatar-menu-item:hover { color: var(--text-primary); background: rgba(0,0,0,0.05); }
+.nav-avatar-menu-item i { width: 14px; text-align: center; color: var(--text-tertiary); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    AUTH PAGES
