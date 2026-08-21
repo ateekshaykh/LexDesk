@@ -17,17 +17,24 @@ so the rest of the app (app.py, reminder.py) needs zero changes.
 
 import os
 import json
+import time
 import psycopg2
 import psycopg2.extras
 from datetime import datetime
 
 # ── Connection ─────────────────────────────────────────────────────────────────
 
-def get_conn():
+def get_conn(retries=1, delay=3):
     """
     Open and return a new psycopg2 connection.
     Uses DATABASE_URL environment variable.
     Render injects this automatically; locally set it in .env.
+
+    retries/delay let callers ride out the brief window right after a
+    Render Postgres database is (re)provisioned or wakes from idle,
+    where its internal hostname (dpg-xxxx-a) isn't resolvable yet —
+    that shows up as psycopg2.OperationalError: could not translate
+    host name ... to address: Name or service not known.
     """
     url = os.environ.get("DATABASE_URL", "")
     if not url:
@@ -38,7 +45,18 @@ def get_conn():
     # psycopg2 needs postgresql:// not postgres://
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql://", 1)
-    return psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            return psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+        except psycopg2.OperationalError as e:
+            last_err = e
+            if attempt < retries:
+                print(f"[database] connect attempt {attempt}/{retries} failed "
+                      f"({e.__class__.__name__}: {e}); retrying in {delay}s...", flush=True)
+                time.sleep(delay)
+    raise last_err
 
 # ── Schema bootstrap ───────────────────────────────────────────────────────────
 
@@ -121,7 +139,9 @@ def init_db():
         value TEXT
     );
     """
-    conn = get_conn()
+    # Startup only: retry for up to ~1 minute so a cold/newly-provisioned
+    # Render database has time to become resolvable before we give up.
+    conn = get_conn(retries=12, delay=5)
     try:
         with conn:
             with conn.cursor() as cur:
