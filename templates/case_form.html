@@ -25,7 +25,7 @@
     <form method="POST" novalidate>
 
       <!-- ── Section 1: Case Information ─────────────────────────────────── -->
-      <div class="section-label">📋 Case Information</div>
+      <div class="section-label"><i class="fa-solid fa-clipboard-list"></i> Case Information</div>
 
       <div class="form-group">
         <label class="form-label" for="title">
@@ -117,7 +117,7 @@
 
       <!-- ── Section 2: Client Information ───────────────────────────────── -->
       <div class="form-divider"></div>
-      <div class="section-label">👤 Client Information</div>
+      <div class="section-label"><i class="fa-solid fa-user"></i> Client Information</div>
 
       <div class="form-row">
         <div class="form-group">
@@ -160,7 +160,7 @@
 
       <!-- ── Section 3: Remarks ───────────────────────────────────────────── -->
       <div class="form-divider"></div>
-      <div class="section-label">📝 Remarks</div>
+      <div class="section-label"><i class="fa-solid fa-note-sticky"></i> Remarks</div>
 
       <div class="form-group">
         <label class="form-label" for="remarks">Notes / Remarks</label>
@@ -171,7 +171,11 @@
 
       <div class="form-action-row">
         <button type="submit" class="btn-apple btn-primary-apple btn-save">
-          {{ '💾 Save Case' if action == 'Edit' else '+ Add Case' }}
+          {% if action == 'Edit' %}
+            <i class="fa-solid fa-floppy-disk"></i> Save Case
+          {% else %}
+            <i class="fa-solid fa-plus"></i> Add Case
+          {% endif %}
         </button>
         <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple">Cancel</a>
       </div>

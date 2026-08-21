@@ -408,7 +408,7 @@ def reminders_run_now():
     dry    = request.form.get("dry_run") == "1"
     result = run_reminders(dry_run=dry)
     mode   = "Dry run" if dry else "Live run"
-    flash(f"✅ {mode} complete — Sent: {result['sent']}, "
+    flash(f"{mode} complete — Sent: {result['sent']}, "
           f"Skipped: {result['skipped']}, Failed: {result['failed']}", "success")
     return redirect(url_for("reminders_dashboard"))
 

@@ -7,7 +7,7 @@
 
     <!-- Logo -->
     <div class="auth-logo">
-      <div class="icon">⚖️</div>
+      <div class="icon"><i class="fa-solid fa-scale-balanced"></i></div>
       <h1>Create your account</h1><br>
       <p>Set up your LexDesk lawyer profile</p>
     </div>
@@ -17,7 +17,7 @@
       {% if messages %}
         {% for cat, msg in messages %}
           <div class="alert-apple alert-{{ 'success' if cat == 'success' else 'error' }}">
-            {{ '✓' if cat == 'success' else '✕' }} {{ msg }}
+            <i class="fa-solid {{ 'fa-circle-check' if cat == 'success' else 'fa-circle-xmark' }}"></i> {{ msg }}
           </div>
         {% endfor %}
       {% endif %}
@@ -80,7 +80,7 @@
 
     </form>
 
-    <div class="auth-divider"><span>already have an account?</span></div>
+    <div class="auth-divider"><span>Already have an account?</span></div>
 
     <div class="text-center">
       <a href="{{ url_for('login') }}" class="link-apple">Sign in to LexDesk</a>

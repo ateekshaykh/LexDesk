@@ -6,33 +6,33 @@
 
   <!-- Header -->
   <p class="page-subtitle">{{ lawyer.registered_at[:10] }}</p>
-  <h1 class="page-title">Good day, {{ lawyer.name.split()[0] }}. 👋</h1><br>
+  <h1 class="page-title">Good day, {{ lawyer.name.split()[0] }}.</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">Here's an overview of your practice.</p>
 
   <!-- Stats Row -->
   <div class="stats-row">
     <div class="stat-card">
-      <div class="stat-icon">📂</div>
+      <div class="stat-icon"><i class="fa-solid fa-folder-open"></i></div>
       <div class="stat-label">Total Cases</div>
       <div class="stat-value">{{ total }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">🟢</div>
+      <div class="stat-icon stat-green"><i class="fa-solid fa-circle"></i></div>
       <div class="stat-label">Active Cases</div>
       <div class="stat-value">{{ active }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">⏳</div>
+      <div class="stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
       <div class="stat-label">Upcoming Hearings</div>
       <div class="stat-value">{{ upcoming }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">✅</div>
+      <div class="stat-icon stat-green"><i class="fa-solid fa-circle-check"></i></div>
       <div class="stat-label">Closed Cases</div>
       <div class="stat-value">{{ closed }}</div>
     </div>
     <div class="stat-card stat-card-link" data-href="{{ url_for('reminders_dashboard') }}">
-      <div class="stat-icon">📧</div>
+      <div class="stat-icon stat-blue"><i class="fa-solid fa-envelope"></i></div>
       <div class="stat-label">Reminders Sent</div>
       <div class="stat-value stat-blue">{{ reminders_sent }}</div>
     </div>
@@ -133,7 +133,7 @@
               <a href="{{ url_for('case_documents', case_id=case.id) }}"
                  class="doc-count-badge {% if doc_count == 0 %}doc-count-empty{% endif %}"
                  title="{% if doc_count == 0 %}Upload documents{% else %}{{ doc_count }} document(s) — click to manage{% endif %}">
-                📎 {{ doc_count }}
+                <i class="fa-solid fa-paperclip"></i> {{ doc_count }}
               </a>
             </td>
 
@@ -150,17 +150,17 @@
             <td>
               <div class="action-group">
                 <a href="{{ url_for('view_case', case_id=case.id) }}"
-                   class="action-btn" title="View Case">👁</a>
+                   class="action-btn" title="View Case"><i class="fa-solid fa-eye"></i></a>
                 <a href="{{ url_for('case_documents', case_id=case.id) }}"
-                   class="action-btn" title="Upload / View Documents">📎</a>
+                   class="action-btn" title="Upload / View Documents"><i class="fa-solid fa-paperclip"></i></a>
                 <a href="{{ url_for('edit_case', case_id=case.id) }}"
-                   class="action-btn" title="Edit Case">✏️</a>
+                   class="action-btn" title="Edit Case"><i class="fa-solid fa-pen"></i></a>
                 <button type="button"
                         class="action-btn danger js-delete-btn"
                         title="Delete Case"
                         data-url="{{ url_for('delete_case', case_id=case.id) }}"
                         data-title="{{ case.title | e }}">
-                  🗑
+                  <i class="fa-solid fa-trash"></i>
                 </button>
               </div>
             </td>
@@ -170,7 +170,7 @@
         {% else %}
           <tr>
             <td colspan="12" class="td-empty">
-              📂&nbsp; No cases yet.
+              <i class="fa-solid fa-folder-open"></i>&nbsp; No cases yet.
               <a href="{{ url_for('add_case') }}" class="link-apple">
                 Add your first case →
               </a>

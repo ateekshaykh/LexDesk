@@ -6,7 +6,7 @@
 
   <!-- Header -->
   <p class="page-subtitle">Scheduled Notifications</p>
-  <h1 class="page-title">Hearing Reminder Service 📅</h1><br>
+  <h1 class="page-title"><i class="fa-solid fa-calendar-days"></i> Hearing Reminder Service</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">
     Sends WhatsApp reminders to clients before their scheduled hearings.
   </p>
@@ -38,9 +38,9 @@
     </div>
     <form method="POST" action="{{ url_for('reminders_toggle') }}">
       {% if cfg.reminders_enabled %}
-      <button type="submit" class="btn-apple btn-pause">⏸ Pause</button>
+      <button type="submit" class="btn-apple btn-pause"><i class="fa-solid fa-pause"></i> Pause</button>
       {% else %}
-      <button type="submit" class="btn-apple btn-resume">▶ Enable</button>
+      <button type="submit" class="btn-apple btn-resume"><i class="fa-solid fa-play"></i> Enable</button>
       {% endif %}
     </form>
   </div>
@@ -48,22 +48,22 @@
   <!-- ── Stats ──────────────────────────────────────────────────────────── -->
   <div class="stats-row" style="margin-top:1.25rem;">
     <div class="stat-card">
-      <div class="stat-icon">📨</div>
+      <div class="stat-icon stat-green"><i class="fa-solid fa-paper-plane"></i></div>
       <div class="stat-label">Emails Sent</div>
       <div class="stat-value stat-green">{{ total_sent }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">⏭</div>
+      <div class="stat-icon stat-grey"><i class="fa-solid fa-forward-step"></i></div>
       <div class="stat-label">Skipped</div>
       <div class="stat-value stat-grey">{{ total_skipped }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">❌</div>
+      <div class="stat-icon stat-red"><i class="fa-solid fa-circle-xmark"></i></div>
       <div class="stat-label">Failed</div>
       <div class="stat-value stat-red">{{ total_failed }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">🔬</div>
+      <div class="stat-icon stat-blue"><i class="fa-solid fa-flask"></i></div>
       <div class="stat-label">Dry Runs</div>
       <div class="stat-value stat-blue">{{ total_dry }}</div>
     </div>
@@ -77,7 +77,7 @@
 
       <!-- Manual Trigger -->
       <div class="profile-card">
-        <div class="section-label">⚡ Manual Trigger</div>
+        <div class="section-label"><i class="fa-solid fa-bolt"></i> Manual Trigger</div>
         <p class="agent-hint">
           Use <strong>Dry Run</strong> to test which cases would receive reminders
           without actually sending any WhatsApp messages.
@@ -87,14 +87,14 @@
           <form method="POST" action="{{ url_for('reminders_run_now') }}">
             <input type="hidden" name="dry_run" value="1" />
             <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
-              🔬 Dry Run
+              <i class="fa-solid fa-flask"></i> Dry Run
             </button>
           </form>
           <form method="POST" action="{{ url_for('reminders_run_now') }}"
                 onsubmit="return confirm('This will send REAL WhatsApp messages to clients. Continue?');">
             <input type="hidden" name="dry_run" value="0" />
             <button type="submit" class="btn-apple btn-primary-apple btn-sm">
-              📧 Send Emails
+              <i class="fa-solid fa-paper-plane"></i> Send Emails
             </button>
           </form>
         </div>
@@ -103,7 +103,7 @@
       <!-- Pending -->
       <div class="profile-card">
         <div class="section-label">
-          ⏳ Pending Reminders
+          <i class="fa-solid fa-hourglass-half"></i> Pending Reminders
           <span class="section-label-note">Active cases not yet reminded</span>
         </div>
 
@@ -141,7 +141,7 @@
           {% endfor %}
         {% else %}
           <div class="empty-pending">
-            ✅ No pending reminders — all caught up.
+            <i class="fa-solid fa-circle-check"></i> No pending reminders — all caught up.
           </div>
         {% endif %}
       </div>
@@ -151,7 +151,7 @@
     <!-- Right: Config -->
     <div class="agent-col">
       <div class="profile-card">
-        <div class="section-label">⚙️ Configuration</div>
+        <div class="section-label"><i class="fa-solid fa-gear"></i> Configuration</div>
 
         <form method="POST" action="{{ url_for('reminders_config_save') }}">
 
@@ -179,7 +179,7 @@
           <div style="border-top:1px solid var(--border);margin:1.25rem 0;"></div>
 
           <!-- Brevo — env vars only, not stored in DB -->
-          <div class="section-label" style="margin-bottom:.75rem;">📧 Brevo Email</div>
+          <div class="section-label" style="margin-bottom:.75rem;"><i class="fa-solid fa-envelope"></i> Brevo Email</div>
 
           <div class="wa-setup-hint">
             <strong>Brevo credentials are stored as environment variables — not here.</strong><br>
@@ -199,17 +199,17 @@
             <div class="detail-row">
               <span>BREVO_API_KEY</span>
               {% if cfg.brevo_api_key %}
-                <strong class="cd-sent">✓ Set</strong>
+                <strong class="cd-sent"><i class="fa-solid fa-check"></i> Set</strong>
               {% else %}
-                <strong class="cd-notsent">✗ Not set — add in Render dashboard</strong>
+                <strong class="cd-notsent"><i class="fa-solid fa-xmark"></i> Not set — add in Render dashboard</strong>
               {% endif %}
             </div>
             <div class="detail-row">
               <span>BREVO_SENDER_EMAIL</span>
               {% if cfg.brevo_sender_email %}
-                <strong class="cd-sent">✓ {{ cfg.brevo_sender_email }}</strong>
+                <strong class="cd-sent"><i class="fa-solid fa-check"></i> {{ cfg.brevo_sender_email }}</strong>
               {% else %}
-                <strong class="cd-notsent">✗ Not set — add in Render dashboard</strong>
+                <strong class="cd-notsent"><i class="fa-solid fa-xmark"></i> Not set — add in Render dashboard</strong>
               {% endif %}
             </div>
             <div class="detail-row">
@@ -235,13 +235,13 @@
           </div>
 
           <button type="submit" class="btn-apple btn-primary-apple btn-save">
-            💾 Save Configuration
+            <i class="fa-solid fa-floppy-disk"></i> Save Configuration
           </button>
         </form>
 
         <!-- Condition list -->
         <div class="rules-section">
-          <div class="section-label">🔍 Conditions Checked Before Sending</div>
+          <div class="section-label"><i class="fa-solid fa-magnifying-glass"></i> Conditions Checked Before Sending</div>
           {% set conditions = [
             ("C1", "Case status is Active"),
             ("C2", "Hearing date is set"),
@@ -307,7 +307,7 @@
           {% else %}
             <tr>
               <td colspan="6" class="log-empty">
-                📋 No activity yet. Run a check to see logs here.
+                <i class="fa-solid fa-clipboard-list"></i> No activity yet. Run a check to see logs here.
               </td>
             </tr>
           {% endif %}

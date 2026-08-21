@@ -17,13 +17,13 @@
 
   <!-- Upload Card -->
   <div class="profile-card" style="margin-bottom:1.5rem;">
-    <div class="section-label" style="margin-bottom:1rem;">📎 Upload New Document</div>
+    <div class="section-label" style="margin-bottom:1rem;"><i class="fa-solid fa-paperclip"></i> Upload New Document</div>
 
     <form method="POST" enctype="multipart/form-data" id="upload-form">
 
       <!-- Drop Zone -->
       <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
-        <div class="drop-zone-icon">📁</div>
+        <div class="drop-zone-icon"><i class="fa-solid fa-folder-open"></i></div>
         <div class="drop-zone-text">Click to browse or drag & drop a file here</div>
         <div class="drop-zone-sub">PDF, PNG, JPG, WEBP, DOC, DOCX — max 10 MB</div>
         <div class="drop-zone-filename" id="chosen-name" style="display:none;"></div>
@@ -50,7 +50,7 @@
       <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
         <button type="submit" class="btn-apple btn-primary-apple" id="upload-btn"
                 style="width:auto;padding:10px 28px;">
-          ⬆ Upload File
+          <i class="fa-solid fa-upload"></i> Upload File
         </button>
         <a href="{{ url_for('view_case', case_id=case.id) }}"
            class="btn-apple btn-secondary-apple">← Back to Case</a>
@@ -76,10 +76,10 @@
 
         <!-- Icon by type -->
         <div class="doc-icon">
-          {% if doc.ext == 'pdf' %}📄
-          {% elif doc.ext in ['png','jpg','jpeg','gif','webp'] %}🖼
-          {% elif doc.ext in ['doc','docx'] %}📝
-          {% else %}📎{% endif %}
+          {% if doc.ext == 'pdf' %}<i class="fa-solid fa-file-pdf"></i>
+          {% elif doc.ext in ['png','jpg','jpeg','gif','webp'] %}<i class="fa-solid fa-file-image"></i>
+          {% elif doc.ext in ['doc','docx'] %}<i class="fa-solid fa-file-word"></i>
+          {% else %}<i class="fa-solid fa-paperclip"></i>{% endif %}
         </div>
 
         <div class="doc-info">
@@ -94,11 +94,11 @@
 
         <div class="doc-actions">
           <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
-             class="action-btn" title="Download">⬇</a>
+             class="action-btn" title="Download"><i class="fa-solid fa-download"></i></a>
           <form method="POST" action="{{ url_for('delete_doc', doc_id=doc.id) }}"
                 onsubmit="return confirm('Delete \'{{ doc.orig_name }}\'? This cannot be undone.');"
                 style="display:inline;">
-            <button type="submit" class="action-btn danger" title="Delete">🗑</button>
+            <button type="submit" class="action-btn danger" title="Delete"><i class="fa-solid fa-trash"></i></button>
           </form>
         </div>
 
@@ -108,7 +108,7 @@
 
   {% else %}
     <div class="empty-docs">
-      <div style="font-size:2.5rem;margin-bottom:.75rem;">📂</div>
+      <div style="font-size:2.5rem;margin-bottom:.75rem;"><i class="fa-solid fa-folder-open"></i></div>
       <div style="font-weight:500;margin-bottom:.25rem;">No documents yet</div>
       <div style="font-size:13px;color:var(--text-tertiary);">Upload your first file above to get started.</div>
     </div>
@@ -127,11 +127,16 @@
   const progress  = document.getElementById('upload-progress');
   const bar       = document.getElementById('progress-bar');
 
+  function showChosenFile(name) {
+    chosen.innerHTML = '<i class="fa-solid fa-check"></i> ';
+    chosen.appendChild(document.createTextNode(name));
+    chosen.style.display = 'block';
+    zone.classList.add('has-file');
+  }
+
   input.addEventListener('change', () => {
     if (input.files[0]) {
-      chosen.textContent = '✓ ' + input.files[0].name;
-      chosen.style.display = 'block';
-      zone.classList.add('has-file');
+      showChosenFile(input.files[0].name);
     }
   });
 
@@ -143,9 +148,7 @@
     const dt = e.dataTransfer;
     if (dt.files.length) {
       input.files = dt.files;
-      chosen.textContent = '✓ ' + dt.files[0].name;
-      chosen.style.display = 'block';
-      zone.classList.add('has-file');
+      showChosenFile(dt.files[0].name);
     }
   });
 

@@ -18,10 +18,10 @@
   <!-- Action Buttons -->
   <div class="cd-actions">
     <a href="{{ url_for('edit_case', case_id=case.id) }}"
-       class="btn-apple btn-primary-apple btn-sm">✏️ Edit Case</a>
+       class="btn-apple btn-primary-apple btn-sm"><i class="fa-solid fa-pen"></i> Edit Case</a>
     <a href="{{ url_for('case_documents', case_id=case.id) }}"
        class="btn-apple btn-secondary-apple btn-sm">
-      📎 Documents
+      <i class="fa-solid fa-paperclip"></i> Documents
       {% if documents %}
         <span class="doc-pill">{{ documents | length }}</span>
       {% endif %}
@@ -29,7 +29,7 @@
     <button type="button"
             class="btn-apple btn-danger-apple btn-sm js-cd-delete"
             data-url="{{ url_for('delete_case', case_id=case.id) }}">
-      🗑 Delete
+      <i class="fa-solid fa-trash"></i> Delete
     </button>
     <a href="{{ url_for('dashboard') }}"
        class="btn-apple btn-secondary-apple btn-sm">← Back</a>
@@ -71,7 +71,7 @@
 
     <!-- Case Information -->
     <div class="detail-section">
-      <div class="section-label">📋 Case Information</div>
+      <div class="section-label"><i class="fa-solid fa-clipboard-list"></i> Case Information</div>
       <div class="detail-row">
         <span>Case Number</span>
         <strong>{{ case.case_number if case.case_number else '—' }}</strong>
@@ -100,7 +100,7 @@
 
     <!-- Client Details -->
     <div class="detail-section">
-      <div class="section-label">👤 Client Details</div>
+      <div class="section-label"><i class="fa-solid fa-user"></i> Client Details</div>
       <div class="detail-row">
         <span>Name</span>
         <strong>{{ case.client_name }}</strong>
@@ -131,7 +131,7 @@
 
     <!-- Hearing Dates -->
     <div class="detail-section">
-      <div class="section-label">📅 Hearing Schedule</div>
+      <div class="section-label"><i class="fa-solid fa-calendar-days"></i> Hearing Schedule</div>
       <div class="detail-row">
         <span>Next Hearing</span>
         <strong>
@@ -157,7 +157,7 @@
 
     <!-- Documents & Reminders -->
     <div class="detail-section">
-      <div class="section-label">📎 Documents & Reminders</div>
+      <div class="section-label"><i class="fa-solid fa-paperclip"></i> Documents & Reminders</div>
       <div class="detail-row">
         <span>Files Uploaded</span>
         <strong>{{ documents | length }}</strong>
@@ -166,7 +166,7 @@
         <span>Reminder SMS</span>
         <strong>
           {% if case.reminder_sent %}
-            <span class="cd-sent">✓ Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] }}{% endif %}</span>
+            <span class="cd-sent"><i class="fa-solid fa-check"></i> Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] }}{% endif %}</span>
           {% else %}
             <span class="cd-notsent">Not yet</span>
           {% endif %}
@@ -184,7 +184,7 @@
         <form method="POST" action="{{ url_for('reset_reminder', case_id=case.id) }}">
           <button type="submit" class="btn-apple btn-secondary-apple"
                   style="font-size:12px;padding:6px 14px;">
-            ↺ Reset Reminder Flag
+            <i class="fa-solid fa-rotate-left"></i> Reset Reminder Flag
           </button>
         </form>
       </div>
@@ -196,19 +196,19 @@
   <!-- ── Recent Documents ─────────────────────────────────────────────────── -->
   {% if documents %}
   <div class="detail-section cd-docs-preview">
-    <div class="section-label">📄 Recent Documents</div>
+    <div class="section-label"><i class="fa-solid fa-file-lines"></i> Recent Documents</div>
     {% for doc in documents[-3:] | reverse %}
     <div class="detail-row">
       <span>
-        {% if doc.ext == 'pdf' %}📄
-        {% elif doc.ext in ['png','jpg','jpeg','webp'] %}🖼
-        {% else %}📎{% endif %}
+        {% if doc.ext == 'pdf' %}<i class="fa-solid fa-file-pdf"></i>
+        {% elif doc.ext in ['png','jpg','jpeg','webp'] %}<i class="fa-solid fa-file-image"></i>
+        {% else %}<i class="fa-solid fa-paperclip"></i>{% endif %}
         {{ doc.label }}
       </span>
       <div class="cd-doc-actions">
         <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
         <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
-           class="action-btn" title="Download">⬇</a>
+           class="action-btn" title="Download"><i class="fa-solid fa-download"></i></a>
       </div>
     </div>
     {% endfor %}
@@ -225,7 +225,7 @@
   <!-- ── Remarks ──────────────────────────────────────────────────────────── -->
   {% if case.remarks %}
   <div class="detail-section cd-remarks">
-    <div class="section-label">📝 Remarks</div>
+    <div class="section-label"><i class="fa-solid fa-note-sticky"></i> Remarks</div>
     <p class="cd-remarks-text">{{ case.remarks }}</p>
   </div>
   {% endif %}
