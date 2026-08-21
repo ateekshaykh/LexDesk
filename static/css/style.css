@@ -374,10 +374,11 @@ select.form-control-apple        { cursor: pointer; }
 @media (min-width: 640px) { .stat-card .stat-value { font-size: 2rem; } }
 .stat-card .stat-icon  { font-size: 1.4rem; margin-bottom: 6px; }
 
-.stat-green { color: var(--success); }
-.stat-grey  { color: var(--text-tertiary); }
-.stat-red   { color: var(--danger); }
-.stat-blue  { color: var(--accent); }
+.stat-green  { color: var(--success); }
+.stat-grey   { color: var(--text-tertiary); }
+.stat-red    { color: var(--danger); }
+.stat-blue   { color: var(--accent); }
+.stat-orange { color: var(--warning); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    PROFILE CARD
