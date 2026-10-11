@@ -76,7 +76,7 @@ def login_required():
 def index():
     if "lawyer_id" in session:
         return redirect(url_for("dashboard"))
-    return redirect(url_for("login"))
+    return render_template("home.html")
 
 
 @app.route("/register", methods=["GET","POST"])

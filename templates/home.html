@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}LexDesk — Case management for practising lawyers{% endblock %}
+
+{% block content %}
+<header class="home-header">
+  <a href="{{ url_for('index') }}" class="home-brand">
+    <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="32" height="32" />
+    <span>Lex<em>Desk</em></span>
+  </a>
+  <div class="home-header-actions">
+    <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+      <span class="icon-moon"><i class="fa-solid fa-moon"></i></span>
+      <span class="icon-sun"><i class="fa-solid fa-sun"></i></span>
+    </button>
+    <a href="{{ url_for('login') }}" class="home-signin">Sign in</a>
+    <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple btn-sm">Create account</a>
+  </div>
+</header>
+
+<main>
+  <!-- Hero -->
+  <section class="home-hero">
+    <div class="home-hero-copy">
+      <p class="home-eyebrow">For practising lawyers</p>
+      <h1>Every hearing, every file, <span>before the bell rings.</span></h1>
+      <p class="home-lead">
+        LexDesk keeps your cases, court dates and client documents in one quiet place —
+        and emails your clients ahead of each hearing, so you don't have to.
+      </p>
+      <div class="home-cta">
+        <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
+        <a href="{{ url_for('login') }}" class="btn-apple btn-secondary-apple">Sign in</a>
+      </div>
+    </div>
+
+    <!-- Sample cause list -->
+    <div class="home-board" aria-label="Example of the LexDesk dashboard">
+      <div class="home-board-head">
+        <span>This week's hearings</span>
+        <span class="home-board-date">Sample data</span>
+      </div>
+      <ul>
+        <li>
+          <div class="home-board-when"><strong>Today</strong><small>11:30</small></div>
+          <div class="home-board-what">
+            <b>State Bank of India vs. R. Mehta</b>
+            <small>Delhi High Court · Court No. 4</small>
+          </div>
+          <span class="status-badge status-active">Active</span>
+        </li>
+        <li>
+          <div class="home-board-when"><strong>Thu</strong><small>14:00</small></div>
+          <div class="home-board-what">
+            <b>Kapoor vs. Kapoor</b>
+            <small>Family Court, Pune</small>
+          </div>
+          <span class="status-badge status-pending">Pending</span>
+        </li>
+        <li>
+          <div class="home-board-when"><strong>Mon</strong><small>10:00</small></div>
+          <div class="home-board-what">
+            <b>M/s Verma Traders vs. GST Dept.</b>
+            <small>ITAT, Mumbai</small>
+          </div>
+          <span class="status-badge status-active">Active</span>
+        </li>
+      </ul>
+      <div class="home-board-foot"><i class="fa-solid fa-envelope"></i> Client reminded by email before each hearing</div>
+    </div>
+  </section>
+
+  <!-- What it does -->
+  <section class="home-features">
+    <h2>Built around how a case actually moves</h2>
+    <div class="home-feature-grid">
+      <article>
+        <i class="fa-solid fa-gavel"></i>
+        <h3>Cases, courts and stages</h3>
+        <p>Record the court, court number, hearing date and time, status and stage for every matter, and see them all in one table.</p>
+      </article>
+      <article>
+        <i class="fa-solid fa-envelope"></i>
+        <h3>Automatic hearing reminders</h3>
+        <p>Clients receive an email ahead of each hearing, with an optional second reminder. Choose the timing, and pause the service whenever you need to.</p>
+      </article>
+      <article>
+        <i class="fa-solid fa-paperclip"></i>
+        <h3>Documents with the case</h3>
+        <p>Upload pleadings, orders and evidence against the case they belong to, and find them again from the dashboard.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Closing -->
+  <section class="home-closing">
+    <h2>Set up your practice in a few minutes.</h2>
+    <p>Create a lawyer profile, add your first case, and let LexDesk handle the reminders.</p>
+    <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
+  </section>
+</main>
+
+<footer class="home-footer">
+  <span>© LexDesk</span>
+  <a href="{{ url_for('login') }}">Sign in</a>
+</footer>
+{% endblock %}
