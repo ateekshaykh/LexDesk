@@ -34,7 +34,10 @@
   <!-- ── Navbar ──────────────────────────────────────────────────────────── -->
   {% if session.get('lawyer_id') %}
   <nav class="navbar-apple">
-    <a href="{{ url_for('dashboard') }}" class="nav-brand">Lex<span>Desk</span></a>
+    <a href="{{ url_for('dashboard') }}" class="nav-brand">
+      <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="26" height="26" />
+      <span class="nav-brand-text">Lex<span>Desk</span></span>
+    </a>
 
     <div class="nav-right">
       <div class="nav-links">
