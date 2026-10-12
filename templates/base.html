@@ -107,6 +107,7 @@
 
   {% block extra_js %}{% endblock %}
 
+  {% block site_footer %}
   <!-- ── Footer (every page) ─────────────────────────────────────────────── -->
   <footer class="site-footer">
     <div class="site-footer-inner">
@@ -204,6 +205,7 @@
       el.querySelector('.nav-date-short').textContent = d + ' ' + m;
     })();
   </script>
+  {% endblock %}
 
   <!-- ── Theme toggle script ─────────────────────────────────────────────── -->
   <script>

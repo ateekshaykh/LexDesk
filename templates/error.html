@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} — LexDesk{% endblock %}
 
+{# No footer on error pages #}
+{% block site_footer %}{% endblock %}
+
 {% block content %}
 <main class="error-page">
   <p class="error-code">{{ code }}</p>

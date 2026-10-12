@@ -481,7 +481,7 @@ select.form-control-apple        { cursor: pointer; }
 .table-card tr:hover td { background: var(--surface-2); }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   DASHBOARD TABLE — scrollable, sticky header
+   DASHBOARD — header and case cards
    ══════════════════════════════════════════════════════════════════════════ */
 .dash-table-header {
   display: flex;
@@ -498,58 +498,11 @@ select.form-control-apple        { cursor: pointer; }
   letter-spacing: -0.02em;
 }
 
-.dash-scroll-wrap {
-  width: 100%;
-  overflow-x: auto;           /* only if the columns are wider than the screen */
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border);
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
-}
-.dash-scroll-wrap::-webkit-scrollbar       { width: 5px; height: 5px; }
-.dash-scroll-wrap::-webkit-scrollbar-track { background: transparent; }
-.dash-scroll-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }
-.dash-scroll-wrap::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
-
-.dash-table {
-  border: none !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
-  min-width: 900px;
-}
-.dash-table table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--surface-2);
-}
-
-/* Table cell helpers */
-.td-num       { color: var(--text-tertiary); font-size: 12px; }
-.td-main      { font-weight: 500; }
-.td-sub       { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
-.td-none      { color: var(--text-tertiary); }
-.td-empty     { text-align: center; padding: 2.5rem; color: var(--text-tertiary); font-size: 14px; }
-.td-remarks   { max-width: 140px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-prev-date { font-size: 12px; color: var(--text-tertiary); }
-.td-docs      { text-align: center; }
-
 .date-today   { font-weight: 700; color: var(--accent); }
 .date-overdue { font-weight: 600; color: var(--danger); }
 
 .case-title-link { color: var(--text-primary); font-weight: 500; text-decoration: none; }
 .case-title-link:hover { color: var(--accent); text-decoration: underline; }
-
-/* Vertical action buttons */
-.action-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: center;
-}
-.action-group .action-btn { width: 28px; height: 28px; font-size: 13px; }
 
 /* ══════════════════════════════════════════════════════════════════════════
    STATUS & STAGE BADGES
@@ -902,9 +855,6 @@ select.form-control-apple        { cursor: pointer; }
   border-color: var(--accent);
 }
 
-[data-theme="dark"] .dash-table table thead th {
-  background: var(--surface-2);
-}
 [data-theme="dark"] .table-card tr:hover td {
   background: var(--surface-2);
 }
@@ -1093,71 +1043,6 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 @media (max-width: 700px) {
   .dash-status { flex: 1 1 140px; }
 
-  /* Table → stacked cards */
-  .dash-scroll-wrap {
-    max-height: none; overflow: visible;
-    border: none; box-shadow: none; background: transparent; border-radius: 0;
-  }
-  .dash-table { min-width: 0; background: transparent !important; }
-  .dash-table table, .dash-table tbody, .dash-table tr, .dash-table td { display: block; width: 100%; }
-  .dash-table thead { display: none; }
-
-  .dash-table tr.case-row {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    margin-bottom: 0.75rem;
-    padding: 0.85rem 1rem 0.9rem;
-  }
-  .dash-table tr.case-row:hover td { background: transparent; }
-
-  .dash-table tr.case-row td {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
-    text-align: right;
-    border: none !important;
-    padding: 0.3rem 0 !important;
-    max-width: none;
-  }
-  .dash-table td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0; text-align: left;
-    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-  .dash-table tr.case-row td.td-num { display: none; }
-
-  /* Case title leads the card */
-  .dash-table tr.case-row td[data-label="Case"] {
-    display: block; text-align: left; padding-bottom: 0.5rem !important;
-    font-size: 1.02rem; line-height: 1.35;
-  }
-  .dash-table td[data-label="Case"]::before { display: none; }
-
-  .dash-table td.td-remarks { white-space: normal; overflow: visible; text-overflow: clip; }
-  .dash-table td.td-docs { text-align: right; }
-
-  /* Client and court hold a name plus a sub-line: stack them beside the label */
-  .dash-table tr.case-row td[data-label="Client"],
-  .dash-table tr.case-row td[data-label="Court"] {
-    display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; row-gap: 0; align-items: start;
-  }
-  .dash-table td[data-label="Client"]::before,
-  .dash-table td[data-label="Court"]::before { grid-row: 1 / span 2; }
-  .dash-table td[data-label="Client"] > div,
-  .dash-table td[data-label="Court"] > div { grid-column: 2; text-align: right; margin: 0; }
-  .dash-table td[data-label="Client"]::before,
-  .dash-table td[data-label="Court"]::before { align-self: start; padding-top: 2px; }
-
-  .dash-table tr.case-row td.td-actions {
-    display: block; margin-top: 0.5rem; padding-top: 0.75rem !important;
-    border-top: 1px solid var(--border) !important;
-  }
-  .dash-table .action-group { flex-direction: row; justify-content: flex-start; gap: 8px; }
-  .dash-table .action-btn { width: 40px; height: 40px; }
-
-  /* Empty / no-match rows are plain blocks, not cards */
-  .dash-table tr:not(.case-row) td { border: none; }
 }
 
 /* Narrow screens: keep the logo, drop the wordmark so the date and links fit */
@@ -1291,21 +1176,13 @@ body::before {
 
 /* The frosted panels */
 .stat-card, .profile-card, .auth-card, .home-board,
-.cd-banner, .doc-card, .empty-docs, .dash-scroll-wrap, .table-card,
-.dash-table tr.case-row {
+.cd-banner, .doc-card, .empty-docs, .table-card, .case-card, .empty-state {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-highlight), var(--glass-shadow);
 }
-/* The cases table is one panel: the wrapper is the glass, the table inside is clear */
-.dash-scroll-wrap .table-card {
-  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
-  border: none !important; box-shadow: none !important;
-}
-.dash-table table thead th,
-[data-theme="dark"] .dash-table table thead th { background: var(--glass-inner); }
 .table-card tr:hover td,
 [data-theme="dark"] .table-card tr:hover td { background: var(--glass-inner); }
 
@@ -1338,13 +1215,6 @@ body::before {
   body::before { display: none; }
 }
 
-/* Phones: each case is its own glass card, so the wrapper must stay clear */
-@media (max-width: 700px) {
-  .dash-scroll-wrap {
-    background: transparent; border: none; box-shadow: none;
-    backdrop-filter: none; -webkit-backdrop-filter: none;
-  }
-}
 
 /* ══════════════════════════════════════════════════════════════════════════
    SITE FOOTER + "HOW TO USE" MODAL
@@ -1426,3 +1296,46 @@ dialog.modal::backdrop {
 .howto-steps span { font-size: 13.5px; color: var(--text-secondary); }
 .howto-steps em { font-style: normal; font-weight: 600; color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) { .modal-card { animation: none; } }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CASE CARDS (dashboard) — one column on phones, more on wider screens
+   ══════════════════════════════════════════════════════════════════════════ */
+.case-grid {
+  display: grid; gap: 1rem; align-items: stretch;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.case-card {
+  display: flex; flex-direction: column; gap: 0.85rem;
+  padding: 1.1rem 1.15rem 1rem; border-radius: var(--radius-md);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.case-card:hover { transform: translateY(-2px); box-shadow: var(--glass-highlight), 0 14px 36px rgba(20, 33, 61, 0.14); }
+@media (prefers-reduced-motion: reduce) { .case-card { transition: none; } .case-card:hover { transform: none; } }
+
+.case-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.case-card-title { font-family: var(--font-display); font-size: 1.05rem; line-height: 1.3; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.case-card-title .case-title-link { font-weight: inherit; }
+.case-card-head .status-badge { flex-shrink: 0; margin-top: 2px; }
+
+.case-facts { display: grid; gap: 0.5rem; margin: 0; }
+.case-fact { display: grid; grid-template-columns: 84px 1fr; column-gap: 0.75rem; align-items: baseline; font-size: 13.5px; }
+.case-fact dt { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-tertiary); }
+.case-fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.fact-main { display: block; font-weight: 500; }
+.fact-inline { font-weight: 500; }
+.fact-none { color: var(--text-tertiary); }
+.fact-sub { display: block; font-size: 12px; color: var(--text-tertiary); }
+.fact-time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.fact-sub-inline { color: var(--text-secondary); }
+.case-remarks {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 13px; color: var(--text-secondary);
+}
+
+.case-card-actions {
+  display: flex; gap: 8px; margin-top: auto; padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.case-card-actions .action-btn { width: 38px; height: 38px; font-size: 14px; }
+
+.empty-state { text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary); font-size: 14px; border-radius: var(--radius-md); }
