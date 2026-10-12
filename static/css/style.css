@@ -45,7 +45,9 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  display: flex; flex-direction: column;     /* lets the footer sit at the bottom of short pages */
 }
+body > * { width: 100%; }                     /* keep centred blocks full width inside the column */
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; }
 
@@ -183,7 +185,7 @@ body.has-nav { padding-top: var(--nav-h); }
    AUTH PAGES
    ══════════════════════════════════════════════════════════════════════════ */
 .auth-wrapper {
-  min-height: 100vh;
+  flex: 1;
   display: grid;
   place-items: center;
   padding: 1.5rem 1rem;
@@ -1033,7 +1035,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 }
 .home-hero h1 span { color: var(--accent); }
 .home-lead { margin-top: 1.25rem; max-width: 52ch; font-size: 1.05rem; color: var(--text-secondary); }
-.home-cta { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
+.home-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: 2rem; }
+.home-cta-note { font-size: 14px; color: var(--text-secondary); }
 .home-cta .btn-apple { width: auto; }
 
 .home-board {
@@ -1058,7 +1061,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 .home-board-foot i { color: var(--gold); margin-right: 4px; }
 
 .home-features { padding: 1rem 0 5rem; }
-.home-features h2, .home-closing h2 {
+.home-features h2 {
   font-family: var(--font-display); font-weight: 600; font-size: clamp(1.5rem, 3vw, 2rem);
   letter-spacing: -0.015em; text-wrap: balance;
 }
@@ -1069,21 +1072,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 .home-feature-grid h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; margin-bottom: 0.4rem; }
 .home-feature-grid p { font-size: 14.5px; color: var(--text-secondary); max-width: 40ch; }
 
-.home-closing {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  padding: 2.5rem 1.5rem; margin-bottom: 4rem; text-align: center;
-  display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
-}
-.home-closing p { color: var(--text-secondary); max-width: 46ch; margin-bottom: 0.75rem; }
-.home-closing .btn-apple { width: auto; }
 
-.home-footer {
-  max-width: 1120px; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
-  display: flex; justify-content: space-between; font-size: 13px; color: var(--text-tertiary);
-  border-top: 1px solid var(--border);
-}
-.home-footer a { color: var(--text-secondary); text-decoration: none; }
-.home-footer a:hover { color: var(--accent); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    DASHBOARD — search/filter toolbar and phone card layout
@@ -1301,7 +1290,7 @@ body::before {
 }
 
 /* The frosted panels */
-.stat-card, .profile-card, .auth-card, .home-board, .home-closing,
+.stat-card, .profile-card, .auth-card, .home-board,
 .cd-banner, .doc-card, .empty-docs, .dash-scroll-wrap, .table-card,
 .dash-table tr.case-row {
   background: var(--glass-bg);
@@ -1356,3 +1345,84 @@ body::before {
     backdrop-filter: none; -webkit-backdrop-filter: none;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SITE FOOTER + "HOW TO USE" MODAL
+   ══════════════════════════════════════════════════════════════════════════ */
+.site-footer {
+  margin-top: auto;                       /* pushes to the bottom on short pages */
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+.site-footer-inner {
+  max-width: 1120px; margin: 0 auto;
+  padding: 0.9rem 1.25rem calc(0.9rem + env(safe-area-inset-bottom));
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  font-size: 13px; color: var(--text-secondary);
+}
+.site-footer-tag { color: var(--text-tertiary); }
+.site-footer-link {
+  display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0;
+  font: inherit; font-weight: 600; color: var(--accent);
+  background: none; border: 0; padding: 6px 10px; margin: -6px -10px;
+  border-radius: 8px; cursor: pointer; transition: var(--transition);
+}
+.site-footer-link:hover { background: var(--accent-light); }
+.site-footer-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .site-footer-tag { display: none; } }
+
+/* Modal: a native <dialog>, so it is centred and focus-trapped by the browser */
+/* Stop the page scrolling behind an open modal. Driven by the dialog's own state, so it can never stay stuck. */
+html:has(dialog.modal[open]) { overflow: hidden; }
+dialog.modal {
+  border: 0; padding: 0; background: transparent; color: var(--text-primary);
+  width: min(640px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+  margin: auto;                           /* centred horizontally and vertically */
+  overflow: visible;
+}
+dialog.modal::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.modal-card {
+  display: flex; flex-direction: column; max-height: calc(100dvh - 2rem);
+  background: var(--glass-menu);
+  backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border); border-radius: var(--radius-lg);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  animation: modalIn 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1.1rem 1.25rem 0.9rem; border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.25rem; letter-spacing: -0.01em; }
+.modal-close {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-secondary); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.modal-close:hover { color: var(--text-primary); border-color: var(--text-tertiary); }
+.modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.modal-body { padding: 1.1rem 1.25rem; overflow-y: auto; }
+.modal-foot { padding: 0.9rem 1.25rem 1.1rem; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+.modal-foot .btn-apple { width: auto; }
+
+/* The steps really are a sequence, so they are numbered */
+.howto-steps { list-style: none; counter-reset: step; display: grid; gap: 0.9rem; }
+.howto-steps li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; column-gap: 0.85rem; }
+.howto-steps li::before {
+  content: counter(step); grid-row: span 2;
+  width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12.5px; font-weight: 700; color: var(--accent);
+  background: var(--accent-light); border: 1px solid var(--glass-border);
+}
+.howto-steps strong { font-size: 14.5px; }
+.howto-steps span { font-size: 13.5px; color: var(--text-secondary); }
+.howto-steps em { font-style: normal; font-weight: 600; color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) { .modal-card { animation: none; } }

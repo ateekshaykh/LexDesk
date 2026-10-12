@@ -58,7 +58,7 @@
         </a>
         <a href="{{ url_for('reminders_dashboard') }}"
            class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
-          <i class="fa-solid fa-calendar-days"></i> Reminders
+          <i class="fa-solid fa-bell" aria-hidden="true"></i> Reminders
         </a>
       </div>
 
@@ -106,6 +106,87 @@
   {% block content %}{% endblock %}
 
   {% block extra_js %}{% endblock %}
+
+  <!-- ── Footer (every page) ─────────────────────────────────────────────── -->
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span class="site-footer-copy">
+        © {{ nav_date_iso[:4] }} LexDesk<span class="site-footer-tag"> · Case management for practising lawyers</span>
+      </span>
+      <button type="button" class="site-footer-link" id="howto-open"
+              aria-haspopup="dialog" aria-controls="howto-modal">
+        <i class="fa-solid fa-circle-question" aria-hidden="true"></i> How to use
+      </button>
+    </div>
+  </footer>
+
+  <!-- ── How to use (opens from the footer) ──────────────────────────────── -->
+  <dialog id="howto-modal" class="modal" aria-labelledby="howto-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="howto-title">How to use LexDesk</h2>
+        <button type="button" class="modal-close" data-modal-close aria-label="Close">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <ol class="howto-steps">
+          <li>
+            <strong>Create your account</strong>
+            <span>Register with your name, email, phone and Bar Council number, then sign in.</span>
+          </li>
+          <li>
+            <strong>Add a case</strong>
+            <span>On the dashboard choose <em>+ Add New Case</em>. A title, the client's name and phone, and the court are required. Add the hearing date and time, status and stage so the case is tracked.</span>
+          </li>
+          <li>
+            <strong>Add the client's email</strong>
+            <span>Reminders are sent by email, so a case needs a client email address to receive one.</span>
+          </li>
+          <li>
+            <strong>Find and manage cases</strong>
+            <span>The dashboard shows every case. Search by title, client, court or phone, filter by status, and use the buttons on each row to view, attach documents, edit or delete.</span>
+          </li>
+          <li>
+            <strong>Attach documents</strong>
+            <span>Open a case's <em>Documents</em> to upload PDFs, images or Word files (up to 10&nbsp;MB each) and download them again later.</span>
+          </li>
+          <li>
+            <strong>Let reminders go out</strong>
+            <span>Clients of active cases with a hearing date are emailed before the hearing, by default 24 hours ahead. On the <em>Reminders</em> page you can change the timing, run a <em>Dry Run</em> to preview, or pause the service.</span>
+          </li>
+          <li>
+            <strong>Look after your account</strong>
+            <span>Open your profile (your initial, top right) to edit your details, change your password or sign out of all devices. The moon and sun button switches between light and dark.</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn-apple btn-primary-apple" data-modal-close>Got it</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ── Modal behaviour ─────────────────────────────────────────────────── -->
+  <script>
+    (function () {
+      var dialog = document.getElementById('howto-modal');
+      var opener = document.getElementById('howto-open');
+      if (!dialog || !opener) return;
+
+      opener.addEventListener('click', function () {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal();                      // centred, focus trapped, Esc closes
+        }
+      });
+      dialog.addEventListener('click', function (e) {
+        // A click on the dimmed area outside the card lands on the dialog itself
+        if (e.target === dialog || e.target.closest('[data-modal-close]')) dialog.close();
+      });
+    })();
+  </script>
 
   <!-- ── Navbar date (uses the visitor's own timezone) ──────────────────── -->
   <script>

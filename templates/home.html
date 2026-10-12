@@ -49,7 +49,7 @@
       </p>
       <div class="home-cta">
         <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
-        <a href="{{ url_for('login') }}" class="btn-apple btn-secondary-apple">Sign in</a>
+        <p class="home-cta-note">Already have an account? <a href="{{ url_for('login') }}" class="link-apple">Sign in</a></p>
       </div>
     </div>
 
@@ -111,16 +111,6 @@
     </div>
   </section>
 
-  <!-- Closing -->
-  <section class="home-closing">
-    <h2>Set up your practice in a few minutes.</h2>
-    <p>Create a lawyer profile, add your first case, and let LexDesk handle the reminders.</p>
-    <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
-  </section>
 </main>
 
-<footer class="home-footer">
-  <span>© LexDesk</span>
-  <a href="{{ url_for('login') }}">Sign in</a>
-</footer>
 {% endblock %}
