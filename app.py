@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
                    url_for, session, flash, send_file)
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
@@ -18,7 +19,7 @@ from database import (
     init_db,
     # lawyers
     load_lawyers, save_lawyer, find_lawyer_by_email, find_lawyer_by_id,
-    update_lawyer,
+    update_lawyer, update_lawyer_password, revoke_sessions,
     # cases
     load_cases_for_lawyer, load_all_cases, get_case_by_id,
     insert_case, update_case, delete_case as db_delete_case,
@@ -30,6 +31,7 @@ from database import (
     # reminders
     load_reminders, append_reminder_log,
     load_config, save_config,
+    hash_plaintext_passwords,
 )
 from reminder import run_reminders
 
@@ -42,6 +44,8 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Secret key from environment — never hard-coded
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
+
+MIN_PASSWORD_LENGTH = 6
 
 # ── Upload config ─────────────────────────────────────────────────────────────
 ALLOWED_EXTENSIONS = {"pdf","png","jpg","jpeg","gif","webp","doc","docx"}
@@ -58,6 +62,16 @@ def human_size(b):
 
 # ── Database init — runs once on startup ──────────────────────────────────────
 init_db()
+
+# Passwords are stored as salted hashes. Convert any left over as plain text
+# from before hashing was added (does nothing once every row is hashed).
+_converted = hash_plaintext_passwords()
+if _converted:
+    print(f"[security] Hashed {_converted} previously plain-text password(s).", flush=True)
+
+# Checked against when the email is unknown, so a login attempt takes about the
+# same time whether or not the account exists.
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
 
 # ── APScheduler ───────────────────────────────────────────────────────────────
 scheduler = BackgroundScheduler(daemon=True)
@@ -77,6 +91,25 @@ def get_current_lawyer():
 
 def login_required():
     return "lawyer_id" not in session
+
+
+@app.before_request
+def end_revoked_sessions():
+    """
+    Sign out a browser whose login is no longer valid. Sessions live in a
+    cookie, so the account's session_version (raised when the password
+    changes) is what lets the server cancel logins on other devices.
+    """
+    if request.endpoint in (None, "static"):
+        return
+    lid = session.get("lawyer_id")
+    if not lid:
+        return
+    lawyer = find_lawyer_by_id(lid)
+    # Sessions created before this check existed carry no version: treat as 0.
+    if not lawyer or lawyer["session_version"] != session.get("sv", 0):
+        session.clear()
+        flash("You were signed out. Please sign in again.", "error")
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  AUTH ROUTES
@@ -132,8 +165,8 @@ def register():
         if password != confirm:
             flash("Passwords do not match.", "error")
             return render_template("register.html")
-        if len(password) < 6:
-            flash("Password must be at least 6 characters.", "error")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
             return render_template("register.html")
         if find_lawyer_by_email(email):
             flash("An account with this email already exists. Please log in.", "error")
@@ -146,7 +179,7 @@ def register():
             "phone":          phone,
             "bar_number":     bar_number,
             "specialization": specialization,
-            "password":       password,
+            "password":       generate_password_hash(password),
             "registered_at":  datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
         save_lawyer(new_lawyer)
@@ -166,9 +199,11 @@ def login():
         password = request.form.get("password", "").strip()
         lawyer   = find_lawyer_by_email(email)
 
-        if lawyer and lawyer["password"] == password:
+        stored   = lawyer["password"] if lawyer else _DUMMY_HASH
+        if check_password_hash(stored, password) and lawyer:
             session["lawyer_id"] = lawyer["id"]
             session["lawyer"]    = lawyer["name"]
+            session["sv"]        = lawyer["session_version"]
             flash(f"Welcome back, {lawyer['name']}!", "success")
             return redirect(url_for("dashboard"))
 
@@ -497,7 +532,43 @@ def profile():
         session["lawyer"] = name
         flash("Profile updated successfully.", "success")
         return redirect(url_for("profile"))
-    return render_template("profile.html", lawyer=lawyer)
+    return render_template("profile.html", lawyer=lawyer,
+                           min_password_length=MIN_PASSWORD_LENGTH)
+
+
+@app.route("/profile/password", methods=["POST"])
+def change_password():
+    if login_required(): return redirect(url_for("login"))
+    lawyer  = get_current_lawyer()
+    current = request.form.get("current_password", "").strip()
+    new     = request.form.get("new_password", "").strip()
+    confirm = request.form.get("confirm_password", "").strip()
+    back    = url_for("profile") + "#change-password"
+
+    if not check_password_hash(lawyer["password"], current):
+        flash("Your current password is incorrect.", "error")
+    elif len(new) < MIN_PASSWORD_LENGTH:
+        flash(f"New password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
+    elif new != confirm:
+        flash("The new passwords do not match.", "error")
+    elif new == current:
+        flash("Choose a password different from your current one.", "error")
+    else:
+        # Raising the version signs out every other device; keep this one in.
+        session["sv"] = update_lawyer_password(lawyer["id"],
+                                               generate_password_hash(new))
+        flash("Password changed. Other devices have been signed out.", "success")
+    return redirect(back)
+
+
+@app.route("/profile/signout-everywhere", methods=["POST"])
+def signout_everywhere():
+    if login_required(): return redirect(url_for("login"))
+    revoke_sessions(session["lawyer_id"])
+    session.clear()                      # this device is signed out too
+    flash("You have been signed out of all devices. Sign in again to continue.",
+          "success")
+    return redirect(url_for("login"))
 
 
 if __name__ == "__main__":

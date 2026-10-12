@@ -74,11 +74,54 @@
     </form>
   </div>
 
+  <!-- Change password -->
+  <div class="profile-card" id="change-password" style="margin-top:1.25rem;">
+    <h2 class="dash-table-title" style="margin-bottom:0.25rem;">Change password</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1.25rem;">
+      Enter your current password, then choose a new one of at least {{ min_password_length }} characters.
+    </p>
+    <form method="POST" action="{{ url_for('change_password') }}" novalidate>
+      <div class="form-group">
+        <label class="form-label" for="current_password">Current password</label>
+        <input class="form-control-apple" type="password" id="current_password" name="current_password"
+               autocomplete="current-password" required />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="new_password">New password</label>
+          <input class="form-control-apple" type="password" id="new_password" name="new_password"
+                 autocomplete="new-password" minlength="{{ min_password_length }}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="confirm_password">Confirm new password</label>
+          <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
+                 autocomplete="new-password" minlength="{{ min_password_length }}" required />
+        </div>
+      </div>
+      <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
+        Change password
+      </button>
+    </form>
+  </div>
+
+  <!-- Sessions -->
+  <div class="profile-card" style="margin-top:1.25rem;">
+    <h2 class="dash-table-title" style="margin-bottom:0.25rem;">Signed-in devices</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1.25rem;">
+      Lost a phone or used a shared computer? Sign out everywhere, this device included,
+      then sign in again here. Changing your password also signs out your other devices.
+    </p>
+    <form method="POST" action="{{ url_for('signout_everywhere') }}">
+      <button type="submit" class="btn-apple btn-secondary-apple">
+        <i class="fa-solid fa-right-from-bracket"></i> Sign out of all devices
+      </button>
+    </form>
+  </div>
+
   <!-- Account Info -->
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.25rem 1.5rem;box-shadow:var(--shadow-sm);">
+  <div style="margin-top:1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.25rem 1.5rem;box-shadow:var(--shadow-sm);">
     <p style="font-size:13px;color:var(--text-secondary);">
       <i class="fa-solid fa-lock"></i> &nbsp;Account created on <strong>{{ lawyer.registered_at[:10] }}</strong>.
-      To change your password, please contact support (coming in a later module).
     </p>
   </div>
 

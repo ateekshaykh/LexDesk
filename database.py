@@ -81,8 +81,12 @@ def init_db():
         bar_number      TEXT,
         specialization  TEXT,
         password        TEXT NOT NULL,
-        registered_at   TEXT
+        registered_at   TEXT,
+        session_version INTEGER NOT NULL DEFAULT 0
     );
+
+    -- Older databases predate session_version; add it without touching data.
+    ALTER TABLE lawyers ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
 
     CREATE TABLE IF NOT EXISTS cases (
         id                   TEXT PRIMARY KEY,
@@ -213,6 +217,70 @@ def find_lawyer_by_id(lid: str):
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM lawyers WHERE id = %s", (lid,))
             return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def update_lawyer_password(lid: str, password_hash: str) -> int:
+    """
+    Store an already-hashed password and bump the account's session_version,
+    which signs out every other device. Returns the new session_version.
+    """
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE lawyers
+                    SET password = %s, session_version = session_version + 1
+                    WHERE id = %s
+                    RETURNING session_version
+                """, (password_hash, lid))
+                return cur.fetchone()["session_version"]
+    finally:
+        conn.close()
+
+
+def revoke_sessions(lid: str) -> int:
+    """Raise the account's session_version so every existing login stops
+    working. Returns the new session_version."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE lawyers SET session_version = session_version + 1
+                    WHERE id = %s RETURNING session_version
+                """, (lid,))
+                return cur.fetchone()["session_version"]
+    finally:
+        conn.close()
+
+
+# Werkzeug password hashes always start with their method name.
+_HASH_PREFIXES = ("scrypt:", "pbkdf2:")
+
+
+def hash_plaintext_passwords() -> int:
+    """
+    One-time upgrade: replace any password still stored as plain text with a
+    salted hash. Rows that already hold a hash are left alone, so this is safe
+    to run on every startup. Returns how many accounts were converted.
+    """
+    from werkzeug.security import generate_password_hash
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, password FROM lawyers")
+                converted = 0
+                for row in cur.fetchall():
+                    if not row["password"].startswith(_HASH_PREFIXES):
+                        cur.execute(
+                            "UPDATE lawyers SET password = %s WHERE id = %s",
+                            (generate_password_hash(row["password"]), row["id"]))
+                        converted += 1
+                return converted
     finally:
         conn.close()
 
