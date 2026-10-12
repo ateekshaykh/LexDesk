@@ -32,7 +32,7 @@
     })();
   </script>
 </head>
-<body>
+<body class="{% if session.get('lawyer_id') %}has-nav{% endif %}">
 
   <!-- ── Navbar ──────────────────────────────────────────────────────────── -->
   {% if session.get('lawyer_id') %}

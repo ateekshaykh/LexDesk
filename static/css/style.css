@@ -36,7 +36,7 @@
    RESET & BASE
    ══════════════════════════════════════════════════════════════════════════ */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--nav-h) + 12px); }
 body {
   font-family: var(--font);
   font-size: 15px;
@@ -53,19 +53,23 @@ a { color: inherit; }
    NAVBAR
    ══════════════════════════════════════════════════════════════════════════ */
 .navbar-apple {
-  background: rgba(255,255,255,0.88);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid var(--border);
+  background: var(--nav-glass);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 1px 0 var(--border);
   height: var(--nav-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  position: sticky;
-  top: 0;
+  /* Fixed, not sticky: it can never scroll away; the page scrolls beneath it. */
+  position: fixed;
+  top: 0; left: 0; right: 0;
   z-index: 1000;
   padding: 0 1rem;
 }
+/* Reserve the navbar's height so content starts below it */
+body.has-nav { padding-top: var(--nav-h); }
 
 .nav-brand {
   font-family: var(--font-display);
@@ -183,10 +187,7 @@ a { color: inherit; }
   display: grid;
   place-items: center;
   padding: 1.5rem 1rem;
-  background: var(--bg);
-  background-image:
-    radial-gradient(ellipse at 20% 50%, rgba(18,49,94,0.06) 0%, transparent 60%),
-    radial-gradient(ellipse at 80% 20%, rgba(52,199,89,0.04) 0%, transparent 50%);
+  background: transparent;   /* the page backdrop (body::before) shows through */
 }
 
 .auth-card {
@@ -497,9 +498,7 @@ select.form-control-apple        { cursor: pointer; }
 
 .dash-scroll-wrap {
   width: 100%;
-  overflow-x: auto;
-  overflow-y: auto;
-  max-height: 72vh;
+  overflow-x: auto;           /* only if the columns are wider than the screen */
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border);
@@ -874,18 +873,6 @@ select.form-control-apple        { cursor: pointer; }
 [data-theme="dark"] body {
   background: var(--bg);
   color: var(--text-primary);
-}
-
-[data-theme="dark"] .navbar-apple {
-  background: rgba(28,28,30,0.88);
-  border-bottom-color: var(--border);
-}
-
-[data-theme="dark"] .auth-wrapper {
-  background: var(--bg);
-  background-image:
-    radial-gradient(ellipse at 20% 50%, rgba(217,181,104,0.08) 0%, transparent 60%),
-    radial-gradient(ellipse at 80% 20%, rgba(50,215,75,0.05) 0%, transparent 50%);
 }
 
 [data-theme="dark"] .form-control-apple {
@@ -1273,3 +1260,99 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
   .nav-date { padding: 4px 8px 4px 7px; gap: 5px; font-size: 12px; margin-right: 0; }
 }
 .navbar-apple { gap: 0.5rem; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   GLASSMORPHISM
+   Frosted translucent panels floating over a soft navy/gold backdrop.
+   Solid fallbacks are at the bottom for browsers without backdrop-filter and
+   for people who ask the OS to reduce transparency.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --glass-bg:        rgba(255, 255, 255, 0.58);   /* main panels (blurred) */
+  --glass-inner:     rgba(255, 255, 255, 0.42);   /* panels inside panels (tint only) */
+  --nav-glass:       rgba(255, 255, 255, 0.70);
+  --glass-menu:      rgba(255, 255, 255, 0.94);   /* dropdowns stay near-solid for legibility */
+  --glass-border:    rgba(255, 255, 255, 0.75);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glass-shadow:    0 8px 32px rgba(20, 33, 61, 0.10);
+  --glass-filter:    blur(18px) saturate(160%);
+  --backdrop-a:      rgba(18, 49, 94, 0.16);      /* navy glow */
+  --backdrop-b:      rgba(169, 120, 47, 0.18);    /* gold glow */
+}
+[data-theme="dark"] {
+  --glass-bg:        rgba(30, 38, 50, 0.52);
+  --glass-inner:     rgba(255, 255, 255, 0.05);
+  --nav-glass:       rgba(20, 24, 31, 0.68);
+  --glass-menu:      rgba(30, 38, 50, 0.96);
+  --glass-border:    rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --glass-shadow:    0 8px 32px rgba(0, 0, 0, 0.40);
+  --backdrop-a:      rgba(61, 99, 170, 0.28);
+  --backdrop-b:      rgba(217, 181, 104, 0.18);
+}
+
+/* Backdrop the glass picks up (fixed, so panels blur whatever scrolls past) */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(48vmax 48vmax at 8% 6%,   var(--backdrop-a), transparent 70%),
+    radial-gradient(42vmax 42vmax at 96% 12%, var(--backdrop-b), transparent 70%),
+    radial-gradient(46vmax 46vmax at 70% 104%, var(--backdrop-a), transparent 70%);
+}
+
+/* The frosted panels */
+.stat-card, .profile-card, .auth-card, .home-board, .home-closing,
+.cd-banner, .doc-card, .empty-docs, .dash-scroll-wrap, .table-card,
+.dash-table tr.case-row {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+/* The cases table is one panel: the wrapper is the glass, the table inside is clear */
+.dash-scroll-wrap .table-card {
+  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border: none !important; box-shadow: none !important;
+}
+.dash-table table thead th,
+[data-theme="dark"] .dash-table table thead th { background: var(--glass-inner); }
+.table-card tr:hover td,
+[data-theme="dark"] .table-card tr:hover td { background: var(--glass-inner); }
+
+/* Panels nested inside panels: tint only (nested blur would not render anyway) */
+.detail-section { background: var(--glass-inner); border-color: var(--glass-border); }
+
+/* Dropdown: glass look, but nearly opaque so text stays crisp */
+.nav-avatar-menu {
+  background: var(--glass-menu);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+
+/* Cards lift slightly on hover where they are links */
+.stat-card-link:hover { box-shadow: var(--glass-highlight), 0 12px 36px rgba(20, 33, 61, 0.16); }
+
+/* Fallbacks: no blur support, or the user prefers reduced transparency */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, [data-theme="dark"] {
+    --glass-bg: var(--surface); --glass-inner: var(--surface-2);
+    --nav-glass: var(--surface); --glass-menu: var(--surface); --glass-border: var(--border);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root, [data-theme="dark"] {
+    --glass-bg: var(--surface); --glass-inner: var(--surface-2);
+    --nav-glass: var(--surface); --glass-menu: var(--surface); --glass-border: var(--border);
+    --glass-filter: none;
+  }
+  body::before { display: none; }
+}
+
+/* Phones: each case is its own glass card, so the wrapper must stay clear */
+@media (max-width: 700px) {
+  .dash-scroll-wrap {
+    background: transparent; border: none; box-shadow: none;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+}
