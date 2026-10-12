@@ -7,6 +7,11 @@ from flask import (Flask, render_template, request, redirect,
 from werkzeug.utils import secure_filename
 from werkzeug.middleware.proxy_fix import ProxyFix
 from apscheduler.schedulers.background import BackgroundScheduler
+from dotenv import load_dotenv
+
+# Local development: read variables from a .env file. In production (Render)
+# there is no .env, and real environment variables are never overridden.
+load_dotenv()
 
 # ── Database layer (replaces all JSON file helpers) ───────────────────────────
 from database import (
@@ -76,6 +81,29 @@ def login_required():
 # ══════════════════════════════════════════════════════════════════════════════
 #  AUTH ROUTES
 # ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ERROR PAGES
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _error_page(code, title, message):
+    return render_template("error.html", code=code, title=title, message=message), code
+
+@app.errorhandler(404)
+def page_not_found(e):
+    return _error_page(404, "Page not found",
+                       "That page doesn't exist, or it has been moved or deleted.")
+
+@app.errorhandler(413)
+def file_too_large(e):
+    return _error_page(413, "File too large",
+                       "Uploads can be up to 10 MB. Choose a smaller file and try again.")
+
+@app.errorhandler(500)
+def server_error(e):
+    return _error_page(500, "Something went wrong",
+                       "We couldn't complete that request. Please try again in a moment.")
+
 
 @app.route("/")
 def index():

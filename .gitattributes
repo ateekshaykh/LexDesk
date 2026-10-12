@@ -1,2 +1,13 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Store and check out text files with LF on every OS, so Windows/macOS/Linux
+# contributors get identical files and Git stops warning about CRLF conversion.
+* text=auto eol=lf
+
+# Binary assets: never touch their bytes
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff2 binary
+*.pdf binary

@@ -41,15 +41,28 @@ lexdesk/
 
 ## 🚀 Local Development Setup
 
-### Step 1 — Install PostgreSQL
-Download and install PostgreSQL for your OS from https://www.postgresql.org/download/
+### Step 1 — Get a PostgreSQL database
+LexDesk needs PostgreSQL and will not start without a `DATABASE_URL`.
+Pick **one** of these:
 
-### Step 2 — Create the database
+**Option A — Docker (quickest, nothing to install permanently)**
 ```bash
-psql -U postgres
-CREATE DATABASE lexdesk;
-\q
+docker run --name lexdesk-db -e POSTGRES_PASSWORD=password   -e POSTGRES_DB=lexdesk -p 5432:5432 -d postgres:16
 ```
+Your `DATABASE_URL` is then `postgresql://postgres:password@localhost:5432/lexdesk`.
+Next time, start it again with `docker start lexdesk-db`.
+
+**Option B — Installed PostgreSQL**
+Install it from https://www.postgresql.org/download/ and create the database:
+```bash
+psql -U postgres -c "CREATE DATABASE lexdesk;"
+```
+
+**Option C — A free hosted database**
+Create a database on Neon or Render and copy its connection string.
+
+### Step 2 — Tables
+Nothing to do: the tables are created automatically the first time the app starts.
 
 ### Step 3 — Clone and set up the project
 ```bash
@@ -65,18 +78,27 @@ pip install -r requirements.txt
 
 ### Step 4 — Configure environment variables
 ```bash
-# Copy the example file
-cp .env.example .env
-
-# Edit .env with your actual values
-# Set DATABASE_URL, SECRET_KEY, BREVO_API_KEY, etc.
+cp .env.example .env      # on Windows PowerShell: Copy-Item .env.example .env
 ```
+Edit `.env` and set at least `DATABASE_URL` and `SECRET_KEY`. The app reads
+`.env` automatically on startup (real environment variables always take
+priority, which is how Render supplies them in production).
+
+`BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are only needed to send reminder
+emails. Without them the app still runs; reminders just won't send.
 
 ### Step 5 — Run locally
 ```bash
 python app.py
 # Open http://localhost:5000
 ```
+
+**Troubleshooting**
+- `DATABASE_URL environment variable is not set`: `.env` is missing or is not in
+  the project folder you ran `python app.py` from.
+- The app waits and retries for about a minute when the database is unreachable.
+  If it eventually fails, check that PostgreSQL is running and the password in
+  `DATABASE_URL` is correct.
 
 ---
 
