@@ -4,10 +4,8 @@
 {% block content %}
 <div class="page-wrapper cd-wrapper">
 
-  <!-- Breadcrumb -->
-  <p class="page-subtitle">
-    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> › Case Detail
-  </p>
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([(case.title, None)]) }}
   <h1 class="page-title cd-title">{{ case.title }}</h1><br>
   <p class="page-subtitle cd-meta">
     {% if case.get('case_number') %}Case No: <strong>{{ case.case_number }}</strong>&nbsp;&nbsp;·&nbsp;&nbsp;{% endif %}

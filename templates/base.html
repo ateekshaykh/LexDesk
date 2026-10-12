@@ -43,6 +43,14 @@
     </a>
 
     <div class="nav-right">
+      <!-- Today's date (server value first, then the visitor's own timezone via JS) -->
+      <time class="nav-date" id="nav-date" datetime="{{ nav_date_iso }}"
+            title="Today's date" aria-label="Today's date">
+        <i class="fa-solid fa-calendar-day" aria-hidden="true"></i>
+        <span class="nav-date-long">{{ nav_date_long }}</span>
+        <span class="nav-date-short">{{ nav_date_short }}</span>
+      </time>
+
       <div class="nav-links">
         <a href="{{ url_for('dashboard') }}"
            class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
@@ -98,6 +106,23 @@
   {% block content %}{% endblock %}
 
   {% block extra_js %}{% endblock %}
+
+  <!-- ── Navbar date (uses the visitor's own timezone) ──────────────────── -->
+  <script>
+    (function () {
+      var el = document.getElementById('nav-date');
+      if (!el) return;
+      var days   = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var now = new Date();
+      var d = now.getDate(), m = months[now.getMonth()], y = now.getFullYear();
+      var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      el.setAttribute('datetime', y + '-' + pad(now.getMonth() + 1) + '-' + pad(d));
+      el.querySelector('.nav-date-long').textContent  = days[now.getDay()] + ', ' + d + ' ' + m + ' ' + y;
+      el.querySelector('.nav-date-short').textContent = d + ' ' + m;
+    })();
+  </script>
 
   <!-- ── Theme toggle script ─────────────────────────────────────────────── -->
   <script>

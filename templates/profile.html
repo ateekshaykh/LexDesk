@@ -4,7 +4,8 @@
 {% block content %}
 <div class="page-wrapper" style="max-width:720px;">
 
-  <p class="page-subtitle">Account Settings</p>
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([("Profile", None)]) }}
   <h1 class="page-title">Your Profile</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">Manage your personal and professional information.</p>
 

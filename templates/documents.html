@@ -4,12 +4,8 @@
 {% block content %}
 <div class="page-wrapper" style="max-width:820px;">
 
-  <!-- Breadcrumb -->
-  <p class="page-subtitle">
-    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> ›
-    <a href="{{ url_for('view_case', case_id=case.id) }}" class="link-apple">{{ case.title }}</a> ›
-    Documents
-  </p>
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([(case.title, url_for('view_case', case_id=case.id)), ("Documents", None)]) }}
   <h1 class="page-title">Case Documents</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">
     Upload and manage files for <strong>{{ case.title }}</strong>

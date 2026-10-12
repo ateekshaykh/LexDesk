@@ -154,6 +154,7 @@ https://lexdesk.onrender.com
 | `BREVO_API_KEY` | app.brevo.com → Settings → API Keys | Yes |
 | `BREVO_SENDER_EMAIL` | Verified sender in Brevo | Yes |
 | `BREVO_SENDER_NAME` | Any display name | No (defaults to "LexDesk Reminders") |
+| `APP_TIMEZONE` | IANA name such as `Asia/Kolkata` or `Europe/London` | No (defaults to `Asia/Kolkata`) |
 
 ---
 

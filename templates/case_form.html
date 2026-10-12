@@ -11,10 +11,9 @@
 
 {% block content %}
 <div class="page-wrapper" style="max-width:780px;">
-
-  <p class="page-subtitle">
-    <a href="{{ url_for('dashboard') }}" class="link-apple">Dashboard</a> › {{ action }} Case
-  </p>
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([("Add case", None)] if action == "Add"
+                 else [(case.title, url_for('view_case', case_id=case.id)), ("Edit", None)]) }}
   <h1 class="page-title">{{ action }} Case</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">
     {% if action == "Add" %}Fill in the case details below.

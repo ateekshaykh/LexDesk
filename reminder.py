@@ -25,6 +25,7 @@ service. Rules are fixed conditions, not learned behaviour.
 import os
 import requests
 from datetime import datetime
+from timeutil import now as local_now
 
 # ── Database layer — all data comes from PostgreSQL, not JSON files ───────────
 from database import (
@@ -397,7 +398,7 @@ class HearingReminderService:
 
     def run(self):
         self.results = []
-        now = datetime.now()
+        now = local_now()
 
         self.cfg["last_run"] = now.strftime("%Y-%m-%d %H:%M:%S")
         save_config(self.cfg)

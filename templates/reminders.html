@@ -4,11 +4,11 @@
 {% block content %}
 <div class="page-wrapper">
 
-  <!-- Header -->
-  <p class="page-subtitle">Scheduled Notifications</p>
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([("Reminders", None)]) }}
   <h1 class="page-title"><i class="fa-solid fa-calendar-days"></i> Hearing Reminder Service</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">
-    Sends WhatsApp reminders to clients before their scheduled hearings.
+    Emails clients a reminder before their scheduled hearings.
   </p>
 
   <!-- ── Status Banner ──────────────────────────────────────────────────── -->
@@ -80,8 +80,8 @@
         <div class="section-label"><i class="fa-solid fa-bolt"></i> Manual Trigger</div>
         <p class="agent-hint">
           Use <strong>Dry Run</strong> to test which cases would receive reminders
-          without actually sending any WhatsApp messages.
-          Use <strong>Live Run</strong> to send real messages.
+          without actually sending any emails.
+          Use <strong>Live Run</strong> to send real emails.
         </p>
         <div class="agent-trigger-btns">
           <form method="POST" action="{{ url_for('reminders_run_now') }}">
@@ -91,7 +91,7 @@
             </button>
           </form>
           <form method="POST" action="{{ url_for('reminders_run_now') }}"
-                onsubmit="return confirm('This will send REAL WhatsApp messages to clients. Continue?');">
+                onsubmit="return confirm('This will send REAL emails to clients. Continue?');">
             <input type="hidden" name="dry_run" value="0" />
             <button type="submit" class="btn-apple btn-primary-apple btn-sm">
               <i class="fa-solid fa-paper-plane"></i> Send Emails
@@ -181,7 +181,7 @@
           <!-- Brevo — env vars only, not stored in DB -->
           <div class="section-label" style="margin-bottom:.75rem;"><i class="fa-solid fa-envelope"></i> Brevo Email</div>
 
-          <div class="wa-setup-hint">
+          <div class="setup-hint">
             <strong>Brevo credentials are stored as environment variables — not here.</strong><br>
             To set them: Go to your <strong>Render dashboard → LexDesk service →
             Environment</strong> and add these three variables:<br><br>

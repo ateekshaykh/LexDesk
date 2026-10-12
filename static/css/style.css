@@ -822,7 +822,7 @@ select.form-control-apple        { cursor: pointer; }
 /* ══════════════════════════════════════════════════════════════════════════
    MISC HELPERS
    ══════════════════════════════════════════════════════════════════════════ */
-.wa-setup-hint {
+.setup-hint {
   background: var(--accent-light);
   border: 1px solid rgba(18,49,94,0.18);
   border-radius: var(--radius-sm);
@@ -832,7 +832,7 @@ select.form-control-apple        { cursor: pointer; }
   line-height: 1.7;
   margin-bottom: 1.25rem;
 }
-.wa-setup-hint strong { color: var(--text-primary); }
+.setup-hint strong { color: var(--text-primary); }
 
 .req          { color: var(--danger); }
 .form-divider { border-top: 1px solid var(--border); margin: 1.5rem 0; }
@@ -920,7 +920,7 @@ select.form-control-apple        { cursor: pointer; }
   background: var(--surface-2);
 }
 
-[data-theme="dark"] .wa-setup-hint {
+[data-theme="dark"] .setup-hint {
   background: rgba(217,181,104,0.1);
   border-color: rgba(217,181,104,0.2);
 }
@@ -1184,8 +1184,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
   .dash-table tr:not(.case-row) td { border: none; }
 }
 
-/* Very narrow phones: keep the logo, drop the wordmark so the nav links fit */
-@media (max-width: 420px) {
+/* Narrow screens: keep the logo, drop the wordmark so the date and links fit */
+@media (max-width: 560px) {
   .nav-brand-text { display: none; }
 }
 
@@ -1226,3 +1226,50 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 }
 .error-message { max-width: 42ch; color: var(--text-secondary); margin-bottom: 0.75rem; }
 .error-page .btn-apple { width: auto; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   BREADCRUMBS + DASHBOARD DATE
+   ══════════════════════════════════════════════════════════════════════════ */
+.breadcrumbs { margin-bottom: 0.75rem; }
+.breadcrumbs ol {
+  list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0;
+  font-size: 13px; color: var(--text-secondary);
+}
+.breadcrumbs li { display: inline-flex; align-items: center; min-width: 0; }
+.breadcrumbs li + li::before {
+  content: "\203A"; font-size: 15px; line-height: 1;
+  color: var(--text-tertiary); margin: 0 0.55rem;
+}
+.breadcrumbs a {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; margin: 0 -6px;
+  color: var(--text-secondary); text-decoration: none; border-radius: 6px; transition: var(--transition);
+}
+.breadcrumbs a:hover { color: var(--accent); background: var(--accent-light); }
+.breadcrumbs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.breadcrumbs .fa-house { font-size: 12px; }
+.breadcrumbs li > a > span, .breadcrumbs .crumb-current {
+  max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.breadcrumbs .crumb-current { color: var(--text-primary); font-weight: 600; }
+@media (max-width: 480px) {
+  .breadcrumbs li > a > span, .breadcrumbs .crumb-current { max-width: 16ch; }
+}
+
+/* ── Navbar date ─────────────────────────────────────────────────────────── */
+.nav-date {
+  display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0;
+  font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--text-secondary); white-space: nowrap;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 5px 12px 5px 10px; margin-right: 0.25rem;
+}
+.nav-date i { color: var(--gold); font-size: 12px; }
+.nav-date-short { display: none; }
+@media (max-width: 760px) {
+  .nav-date-long  { display: none; }
+  .nav-date-short { display: inline; }
+}
+@media (max-width: 400px) {
+  .nav-date { padding: 4px 8px 4px 7px; gap: 5px; font-size: 12px; margin-right: 0; }
+}
+.navbar-apple { gap: 0.5rem; }

@@ -20,3 +20,5 @@ services:
         sync: false
       - key: BREVO_SENDER_NAME
         value: LexDesk Reminders
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata           # hearing times are compared in this timezone

@@ -20,6 +20,7 @@ import json
 import time
 import psycopg2
 import psycopg2.extras
+from timeutil import now as local_now
 from datetime import datetime
 
 # ── Connection ─────────────────────────────────────────────────────────────────
@@ -387,7 +388,7 @@ def insert_case(case: dict):
                     "reminder_sent":        False,
                     "second_reminder_sent": False,
                     "created_at":           case.get("created_at",
-                                            datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+                                            local_now().strftime("%Y-%m-%d %H:%M:%S")),
                 })
     finally:
         conn.close()
@@ -439,7 +440,7 @@ def update_case(case: dict, lawyer_id: str) -> bool:
                     "stage":            case.get("stage",""),
                     "remarks":          case.get("remarks",""),
                     "updated_at":       case.get("updated_at",
-                                        datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+                                        local_now().strftime("%Y-%m-%d %H:%M:%S")),
                 })
                 return cur.rowcount > 0
     finally:
@@ -672,7 +673,7 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
                     case_id, case_title, client_name, client_email,
                     status, message,
                     json.dumps(api_response) if api_response else None,
-                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    local_now().strftime("%Y-%m-%d %H:%M:%S"),
                     case_id
                 ))
     finally:

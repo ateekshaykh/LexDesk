@@ -9,6 +9,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
+from timeutil import now as local_now
 
 # Local development: read variables from a .env file. In production (Render)
 # there is no .env, and real environment variables are never overridden.
@@ -78,7 +79,7 @@ scheduler = BackgroundScheduler(daemon=True)
 
 def scheduled_reminder_run():
     if load_config().get("reminders_enabled", True):
-        print(f"[Reminder] Scheduled run at {datetime.now().strftime('%H:%M:%S')}")
+        print(f"[Reminder] Scheduled run at {local_now().strftime('%H:%M:%S')}")
         print(f"[Reminder] Result: {run_reminders(dry_run=False)}")
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
@@ -91,6 +92,18 @@ def get_current_lawyer():
 
 def login_required():
     return "lawyer_id" not in session
+
+
+@app.context_processor
+def inject_navbar_date():
+    """Today's date for the navbar, in APP_TIMEZONE (the browser then swaps in
+    the visitor's own local date)."""
+    now = local_now()
+    return {
+        "nav_date_iso":   now.strftime("%Y-%m-%d"),
+        "nav_date_long":  f"{now.strftime('%a')}, {now.day} {now.strftime('%b %Y')}",
+        "nav_date_short": f"{now.day} {now.strftime('%b')}",
+    }
 
 
 @app.before_request
@@ -180,7 +193,7 @@ def register():
             "bar_number":     bar_number,
             "specialization": specialization,
             "password":       generate_password_hash(password),
-            "registered_at":  datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "registered_at":  local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         save_lawyer(new_lawyer)
         flash(f"Account created for {name}! Please log in.", "success")
@@ -232,13 +245,13 @@ def dashboard():
     total    = len(cases)
     active   = sum(1 for c in cases if c["status"] == "Active")
     closed   = sum(1 for c in cases if c["status"] == "Closed")
-    today    = datetime.now().date()
+    today    = local_now().date()
     upcoming = sum(1 for c in cases
                    if c.get("hearing_date")
                    and datetime.strptime(c["hearing_date"],"%Y-%m-%d").date() >= today
                    and c["status"] == "Active")
     reminders_sent = sum(1 for c in cases if c.get("reminder_sent"))
-    today_str      = datetime.now().strftime("%Y-%m-%d")
+    today_str      = local_now().strftime("%Y-%m-%d")
     doc_counts     = doc_count_by_case(lid)
 
     return render_template("dashboard.html", lawyer=lawyer, cases=cases,
@@ -284,7 +297,7 @@ def add_case():
             "remarks":               request.form.get("remarks","").strip(),
             "reminder_sent":         False,
             "second_reminder_sent":  False,
-            "created_at":            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "created_at":            local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         insert_case(new_case)
         flash(f"Case '{title}' added successfully.", "success")
@@ -333,7 +346,7 @@ def edit_case(case_id):
             "status":            request.form.get("status","Active").strip(),
             "stage":             request.form.get("stage","").strip(),
             "remarks":           request.form.get("remarks","").strip(),
-            "updated_at":        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "updated_at":        local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         if not update_case(updated, lid):
             flash("Case not found.", "error")
@@ -406,7 +419,7 @@ def case_documents(case_id):
             "label":       label or orig_name,
             "ext":         ext,
             "size_bytes":  len(file_bytes),
-            "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "uploaded_at": local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         insert_doc(doc, file_bytes)
         flash(f"'{orig_name}' uploaded successfully.", "success")
@@ -461,7 +474,7 @@ def reminders_dashboard():
     total_dry     = sum(1 for r in reminders if r["status"] == "dry_run")
 
     from reminder import parse_hearing_datetime, format_time_display
-    now = datetime.now()
+    now = local_now()
     upcoming_pending = []
     for c in cases:
         if c["status"] != "Active" or not c.get("hearing_date"): continue

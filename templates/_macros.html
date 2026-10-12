@@ -1,0 +1,19 @@
+{#
+  Breadcrumb trail that always starts at the dashboard.
+  items: list of (label, url) pairs after "Dashboard". The last item is the
+  current page and is shown as plain text, so pass None as its url.
+#}
+{% macro breadcrumbs(items) %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <ol>
+    <li>
+      <a href="{{ url_for('dashboard') }}"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Dashboard</span></a>
+    </li>
+    {% for label, url in items %}
+    <li{% if loop.last %} aria-current="page"{% endif %}>
+      {% if url and not loop.last %}<a href="{{ url }}"><span>{{ label }}</span></a>{% else %}<span class="crumb-current">{{ label }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>
+{% endmacro %}
