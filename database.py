@@ -131,8 +131,17 @@ def init_db():
         status       TEXT,
         message      TEXT,
         api_response TEXT,
-        timestamp    TEXT
+        timestamp    TEXT,
+        lawyer_id    TEXT
     );
+
+    -- Older databases created reminder_log without an owner. Add it, then
+    -- backfill from the case. Rows whose case was deleted stay NULL and are
+    -- therefore visible to no lawyer.
+    ALTER TABLE reminder_log ADD COLUMN IF NOT EXISTS lawyer_id TEXT;
+    UPDATE reminder_log r SET lawyer_id = c.lawyer_id
+        FROM cases c WHERE r.case_id = c.id AND r.lawyer_id IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_reminder_log_lawyer ON reminder_log (lawyer_id);
 
     CREATE TABLE IF NOT EXISTS app_config (
         key   TEXT PRIMARY KEY,
@@ -253,11 +262,13 @@ def load_cases_for_lawyer(lawyer_id: str):
         conn.close()
 
 
-def get_case_by_id(case_id: str):
+def get_case_by_id(case_id: str, lawyer_id: str):
+    """Return the case only if it belongs to lawyer_id, otherwise None."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM cases WHERE id = %s", (case_id,))
+            cur.execute("SELECT * FROM cases WHERE id = %s AND lawyer_id = %s",
+                        (case_id, lawyer_id))
             return _row(cur.fetchone())
     finally:
         conn.close()
@@ -314,7 +325,8 @@ def insert_case(case: dict):
         conn.close()
 
 
-def update_case(case: dict):
+def update_case(case: dict, lawyer_id: str) -> bool:
+    """Update a case owned by lawyer_id. Returns False if nothing matched."""
     conn = get_conn()
     try:
         with conn:
@@ -338,8 +350,9 @@ def update_case(case: dict):
                         stage             = %(stage)s,
                         remarks           = %(remarks)s,
                         updated_at        = %(updated_at)s
-                    WHERE id = %(id)s
+                    WHERE id = %(id)s AND lawyer_id = %(owner_id)s
                 """, {
+                    "owner_id":         lawyer_id,
                     "id":               case.get("id"),
                     "title":            case.get("title"),
                     "case_number":      case.get("case_number",""),
@@ -360,17 +373,21 @@ def update_case(case: dict):
                     "updated_at":       case.get("updated_at",
                                         datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
                 })
+                return cur.rowcount > 0
     finally:
         conn.close()
 
 
-def delete_case(case_id: str):
-    """Delete case — documents cascade-delete via FK automatically."""
+def delete_case(case_id: str, lawyer_id: str) -> bool:
+    """Delete a case owned by lawyer_id — documents cascade-delete via FK.
+    Returns False if no such case belongs to that lawyer."""
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM cases WHERE id = %s", (case_id,))
+                cur.execute("DELETE FROM cases WHERE id = %s AND lawyer_id = %s",
+                            (case_id, lawyer_id))
+                return cur.rowcount > 0
     finally:
         conn.close()
 
@@ -401,7 +418,7 @@ def set_second_reminder_sent(case_id: str):
         conn.close()
 
 
-def reset_reminder_flags(case_id: str):
+def reset_reminder_flags(case_id: str, lawyer_id: str) -> bool:
     conn = get_conn()
     try:
         with conn:
@@ -411,8 +428,9 @@ def reset_reminder_flags(case_id: str):
                     SET reminder_sent        = FALSE,
                         reminder_sent_at     = NULL,
                         second_reminder_sent = FALSE
-                    WHERE id = %s
-                """, (case_id,))
+                    WHERE id = %s AND lawyer_id = %s
+                """, (case_id, lawyer_id))
+                return cur.rowcount > 0
     finally:
         conn.close()
 
@@ -439,47 +457,52 @@ def doc_count_by_case(lawyer_id: str) -> dict:
 #  Documents survive server restarts on Render automatically.
 # ══════════════════════════════════════════════════════════════════════════════
 
-def docs_for_case(case_id: str):
-    """Return document metadata (no file bytes) for a case."""
+def docs_for_case(case_id: str, lawyer_id: str):
+    """Return document metadata (no file bytes) for a case owned by lawyer_id."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT id, case_id, orig_name, stored_name, label,
-                       ext, size_bytes, uploaded_at
-                FROM documents
-                WHERE case_id = %s
-                ORDER BY uploaded_at
-            """, (case_id,))
+                SELECT d.id, d.case_id, d.orig_name, d.stored_name, d.label,
+                       d.ext, d.size_bytes, d.uploaded_at
+                FROM documents d
+                JOIN cases c ON c.id = d.case_id
+                WHERE d.case_id = %s AND c.lawyer_id = %s
+                ORDER BY d.uploaded_at
+            """, (case_id, lawyer_id))
             return _rows(cur.fetchall())
     finally:
         conn.close()
 
 
-def get_doc_by_id(doc_id: str):
-    """Return document metadata (no file bytes)."""
+def get_doc_by_id(doc_id: str, lawyer_id: str):
+    """Return document metadata (no file bytes) if it belongs to lawyer_id."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT id, case_id, orig_name, stored_name, label,
-                       ext, size_bytes, uploaded_at
-                FROM documents WHERE id = %s
-            """, (doc_id,))
+                SELECT d.id, d.case_id, d.orig_name, d.stored_name, d.label,
+                       d.ext, d.size_bytes, d.uploaded_at
+                FROM documents d
+                JOIN cases c ON c.id = d.case_id
+                WHERE d.id = %s AND c.lawyer_id = %s
+            """, (doc_id, lawyer_id))
             return _row(cur.fetchone())
     finally:
         conn.close()
 
 
-def get_doc_bytes(doc_id: str):
-    """Return (file_bytes, orig_name) for download."""
+def get_doc_bytes(doc_id: str, lawyer_id: str):
+    """Return (file_bytes, orig_name) for download, only if lawyer_id owns it."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT file_data, orig_name FROM documents WHERE id = %s",
-                (doc_id,)
-            )
+            cur.execute("""
+                SELECT d.file_data, d.orig_name
+                FROM documents d
+                JOIN cases c ON c.id = d.case_id
+                WHERE d.id = %s AND c.lawyer_id = %s
+            """, (doc_id, lawyer_id))
             row = cur.fetchone()
             if not row:
                 return None, None
@@ -509,12 +532,18 @@ def insert_doc(doc: dict, file_bytes: bytes):
         conn.close()
 
 
-def delete_doc(doc_id: str):
+def delete_doc(doc_id: str, lawyer_id: str) -> bool:
+    """Delete a document only if its case belongs to lawyer_id."""
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM documents WHERE id = %s", (doc_id,))
+                cur.execute("""
+                    DELETE FROM documents d
+                    USING cases c
+                    WHERE d.id = %s AND d.case_id = c.id AND c.lawyer_id = %s
+                """, (doc_id, lawyer_id))
+                return cur.rowcount > 0
     finally:
         conn.close()
 
@@ -532,8 +561,8 @@ def delete_docs_for_case(case_id: str):
 #  REMINDER LOG
 # ══════════════════════════════════════════════════════════════════════════════
 
-def load_reminders():
-    """Return last 200 reminder log entries, oldest first for display."""
+def load_reminders(lawyer_id: str):
+    """Return this lawyer's last 200 reminder log entries, oldest first."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -541,8 +570,9 @@ def load_reminders():
                 SELECT id, case_id, case_title, client_name, client_email,
                        status, message, api_response, timestamp
                 FROM reminder_log
+                WHERE lawyer_id = %s
                 ORDER BY id DESC LIMIT 200
-            """)
+            """, (lawyer_id,))
             rows = _rows(cur.fetchall())
         # Parse api_response JSON string back to dict
         for r in rows:
@@ -562,16 +592,20 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
     try:
         with conn:
             with conn.cursor() as cur:
+                # The owner is read from the case itself, so every caller (including
+                # the reminder service) records it without having to pass it.
                 cur.execute("""
                     INSERT INTO reminder_log
                         (case_id, case_title, client_name, client_email,
-                         status, message, api_response, timestamp)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                         status, message, api_response, timestamp, lawyer_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,
+                            (SELECT lawyer_id FROM cases WHERE id = %s))
                 """, (
                     case_id, case_title, client_name, client_email,
                     status, message,
                     json.dumps(api_response) if api_response else None,
-                    datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    case_id
                 ))
     finally:
         conn.close()

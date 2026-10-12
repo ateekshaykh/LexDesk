@@ -261,18 +261,20 @@ def add_case():
 @app.route("/cases/<case_id>")
 def view_case(case_id):
     if login_required(): return redirect(url_for("login"))
-    case = get_case_by_id(case_id)
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
     if not case:
         flash("Case not found.", "error")
         return redirect(url_for("dashboard"))
     return render_template("case_detail.html",
-                           case=case, documents=docs_for_case(case_id))
+                           case=case, documents=docs_for_case(case_id, lid))
 
 
 @app.route("/cases/<case_id>/edit", methods=["GET","POST"])
 def edit_case(case_id):
     if login_required(): return redirect(url_for("login"))
-    case = get_case_by_id(case_id)
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
     if not case:
         flash("Case not found.", "error")
         return redirect(url_for("dashboard"))
@@ -298,7 +300,9 @@ def edit_case(case_id):
             "remarks":           request.form.get("remarks","").strip(),
             "updated_at":        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
-        update_case(updated)
+        if not update_case(updated, lid):
+            flash("Case not found.", "error")
+            return redirect(url_for("dashboard"))
         flash("Case updated successfully.", "success")
         return redirect(url_for("view_case", case_id=case_id))
 
@@ -308,17 +312,23 @@ def edit_case(case_id):
 @app.route("/cases/<case_id>/delete", methods=["POST"])
 def delete_case(case_id):
     if login_required(): return redirect(url_for("login"))
-    case = get_case_by_id(case_id)
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
+    if not case:
+        flash("Case not found.", "error")
+        return redirect(url_for("dashboard"))
     # Documents cascade-delete via FK — no manual cleanup needed
-    db_delete_case(case_id)
-    flash(f"Case '{case['title'] if case else ''}' deleted.", "success")
+    db_delete_case(case_id, lid)
+    flash(f"Case '{case['title']}' deleted.", "success")
     return redirect(url_for("dashboard"))
 
 
 @app.route("/cases/<case_id>/reset_reminder", methods=["POST"])
 def reset_reminder(case_id):
     if login_required(): return redirect(url_for("login"))
-    reset_reminder_flags(case_id)
+    if not reset_reminder_flags(case_id, session["lawyer_id"]):
+        flash("Case not found.", "error")
+        return redirect(url_for("dashboard"))
     flash("Reminder flag reset. Will re-send on next scheduled run.", "success")
     return redirect(url_for("view_case", case_id=case_id))
 
@@ -329,7 +339,8 @@ def reset_reminder(case_id):
 @app.route("/cases/<case_id>/documents", methods=["GET","POST"])
 def case_documents(case_id):
     if login_required(): return redirect(url_for("login"))
-    case = get_case_by_id(case_id)
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
     if not case:
         flash("Case not found.", "error")
         return redirect(url_for("dashboard"))
@@ -367,14 +378,14 @@ def case_documents(case_id):
         return redirect(url_for("case_documents", case_id=case_id))
 
     return render_template("documents.html", case=case,
-                           documents=docs_for_case(case_id),
+                           documents=docs_for_case(case_id, lid),
                            human_size=human_size)
 
 
 @app.route("/documents/download/<doc_id>")
 def download_doc(doc_id):
     if login_required(): return redirect(url_for("login"))
-    file_bytes, orig_name = get_doc_bytes(doc_id)
+    file_bytes, orig_name = get_doc_bytes(doc_id, session["lawyer_id"])
     if not file_bytes:
         flash("Document not found.", "error")
         return redirect(url_for("dashboard"))
@@ -388,11 +399,12 @@ def download_doc(doc_id):
 @app.route("/documents/delete/<doc_id>", methods=["POST"])
 def delete_doc(doc_id):
     if login_required(): return redirect(url_for("login"))
-    doc = get_doc_by_id(doc_id)
+    lid = session["lawyer_id"]
+    doc = get_doc_by_id(doc_id, lid)
     if not doc:
         flash("Document not found.", "error")
         return redirect(url_for("dashboard"))
-    db_delete_doc(doc_id)
+    db_delete_doc(doc_id, lid)
     flash(f"'{doc['orig_name']}' deleted.", "success")
     return redirect(url_for("case_documents", case_id=doc["case_id"]))
 
@@ -404,8 +416,8 @@ def delete_doc(doc_id):
 def reminders_dashboard():
     if login_required(): return redirect(url_for("login"))
     cfg       = load_config()
-    reminders = load_reminders()
     lid       = session["lawyer_id"]
+    reminders = load_reminders(lid)      # only this lawyer's own log entries
     cases     = load_cases_for_lawyer(lid)
 
     total_sent    = sum(1 for r in reminders if r["status"] == "sent")
