@@ -1,6 +1,26 @@
 {% extends "base.html" %}
 {% block title %}LexDesk — Case management for practising lawyers{% endblock %}
 
+{% block meta %}
+  {% set share_title = "LexDesk — Case management for practising lawyers" %}
+  {% set share_desc = "Track cases, court dates and client documents in one place, and email your clients before every hearing." %}
+  <meta name="description" content="{{ share_desc }}" />
+  <meta name="theme-color" content="#f8f6f0" />
+  <link rel="canonical" href="{{ url_for('index', _external=True) }}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LexDesk" />
+  <meta property="og:title" content="{{ share_title }}" />
+  <meta property="og:description" content="{{ share_desc }}" />
+  <meta property="og:url" content="{{ url_for('index', _external=True) }}" />
+  <meta property="og:image" content="{{ url_for('static', filename='img/og-image.png', _external=True) }}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{{ share_title }}" />
+  <meta name="twitter:description" content="{{ share_desc }}" />
+  <meta name="twitter:image" content="{{ url_for('static', filename='img/og-image.png', _external=True) }}" />
+{% endblock %}
+
 {% block content %}
 <header class="home-header">
   <a href="{{ url_for('index') }}" class="home-brand">

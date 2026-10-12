@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
                    url_for, session, flash, send_file)
 from werkzeug.utils import secure_filename
+from werkzeug.middleware.proxy_fix import ProxyFix
 from apscheduler.schedulers.background import BackgroundScheduler
 
 # ── Database layer (replaces all JSON file helpers) ───────────────────────────
@@ -29,6 +30,10 @@ from reminder import run_reminders
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
+
+# Render terminates TLS in front of the app; trust its forwarded headers so
+# absolute URLs (e.g. social-share tags) use https and the real hostname.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Secret key from environment — never hard-coded
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
