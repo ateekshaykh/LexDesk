@@ -1097,3 +1097,112 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 }
 .home-footer a { color: var(--text-secondary); text-decoration: none; }
 .home-footer a:hover { color: var(--accent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DASHBOARD — search/filter toolbar and phone card layout
+   ══════════════════════════════════════════════════════════════════════════ */
+/* Keep the hidden attribute stronger than component display rules */
+[hidden] { display: none !important; }
+
+.dash-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.5rem; }
+.dash-search { position: relative; flex: 1 1 260px; }
+.dash-search i {
+  position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+  color: var(--text-tertiary); font-size: 13px; pointer-events: none;
+}
+.dash-search input { padding-left: 36px; }
+.dash-status { width: auto; flex: 0 0 auto; min-width: 160px; }
+.dash-count { font-size: 12.5px; color: var(--text-tertiary); margin-bottom: 0.75rem; }
+
+@media (max-width: 700px) {
+  .dash-status { flex: 1 1 140px; }
+
+  /* Table → stacked cards */
+  .dash-scroll-wrap {
+    max-height: none; overflow: visible;
+    border: none; box-shadow: none; background: transparent; border-radius: 0;
+  }
+  .dash-table { min-width: 0; background: transparent !important; }
+  .dash-table table, .dash-table tbody, .dash-table tr, .dash-table td { display: block; width: 100%; }
+  .dash-table thead { display: none; }
+
+  .dash-table tr.case-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 0.75rem;
+    padding: 0.85rem 1rem 0.9rem;
+  }
+  .dash-table tr.case-row:hover td { background: transparent; }
+
+  .dash-table tr.case-row td {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+    text-align: right;
+    border: none !important;
+    padding: 0.3rem 0 !important;
+    max-width: none;
+  }
+  .dash-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0; text-align: left;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+  .dash-table tr.case-row td.td-num { display: none; }
+
+  /* Case title leads the card */
+  .dash-table tr.case-row td[data-label="Case"] {
+    display: block; text-align: left; padding-bottom: 0.5rem !important;
+    font-size: 1.02rem; line-height: 1.35;
+  }
+  .dash-table td[data-label="Case"]::before { display: none; }
+
+  .dash-table td.td-remarks { white-space: normal; overflow: visible; text-overflow: clip; }
+  .dash-table td.td-docs { text-align: right; }
+
+  /* Client and court hold a name plus a sub-line: stack them beside the label */
+  .dash-table tr.case-row td[data-label="Client"],
+  .dash-table tr.case-row td[data-label="Court"] {
+    display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; row-gap: 0; align-items: start;
+  }
+  .dash-table td[data-label="Client"]::before,
+  .dash-table td[data-label="Court"]::before { grid-row: 1 / span 2; }
+  .dash-table td[data-label="Client"] > div,
+  .dash-table td[data-label="Court"] > div { grid-column: 2; text-align: right; margin: 0; }
+  .dash-table td[data-label="Client"]::before,
+  .dash-table td[data-label="Court"]::before { align-self: start; padding-top: 2px; }
+
+  .dash-table tr.case-row td.td-actions {
+    display: block; margin-top: 0.5rem; padding-top: 0.75rem !important;
+    border-top: 1px solid var(--border) !important;
+  }
+  .dash-table .action-group { flex-direction: row; justify-content: flex-start; gap: 8px; }
+  .dash-table .action-btn { width: 40px; height: 40px; }
+
+  /* Empty / no-match rows are plain blocks, not cards */
+  .dash-table tr:not(.case-row) td { border: none; }
+}
+
+/* Very narrow phones: keep the logo, drop the wordmark so the nav links fit */
+@media (max-width: 420px) {
+  .nav-brand-text { display: none; }
+}
+
+/* Phones: the hero already has a Sign in button, so keep the header on one line */
+@media (max-width: 480px) {
+  .home-header .home-signin { display: none; }
+  .home-header-actions { gap: 0.5rem; }
+}
+
+/* Header never wraps or overlaps: buttons stay on one line, brand may shrink */
+.home-header { gap: 0.75rem; }
+.home-brand { min-width: 0; flex-shrink: 1; white-space: nowrap; }
+.home-header-actions { flex-shrink: 0; }
+.home-header-actions .theme-toggle { flex-shrink: 0; }
+.home-header-actions .btn-apple, .home-signin { white-space: nowrap; }
+@media (max-width: 360px) {
+  .home-header { padding-left: 1rem; padding-right: 1rem; }
+  .home-header .btn-sm { padding: 8px 12px !important; font-size: 12.5px !important; }
+  .home-brand span { font-size: 1.05rem; }
+}

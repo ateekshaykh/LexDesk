@@ -46,6 +46,27 @@
     </a>
   </div>
 
+  {% if cases %}
+  <!-- Search & filter -->
+  <div class="dash-toolbar">
+    <div class="dash-search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" id="case-search" class="form-control-apple"
+             placeholder="Search title, client, court, phone or remarks"
+             aria-label="Search cases" autocomplete="off" />
+    </div>
+    <select id="case-status" class="form-control-apple dash-status" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="adjourned">Adjourned</option>
+      <option value="pending">Pending</option>
+      <option value="closed">Closed</option>
+    </select>
+    <button type="button" id="case-clear" class="btn-apple btn-secondary-apple btn-sm" hidden>Clear</button>
+  </div>
+  <p id="case-count" class="dash-count" aria-live="polite">Showing {{ cases | length }} of {{ cases | length }} cases</p>
+  {% endif %}
+
   <div class="dash-scroll-wrap">
   <div class="table-card dash-table">
     <table>
@@ -69,28 +90,30 @@
         {% if cases %}
           {% for case in cases %}
           {% set doc_count = doc_counts.get(case.id, 0) %}
-          <tr>
+          <tr class="case-row"
+              data-status="{{ case.status | lower }}"
+              data-search="{{ [case.title, case.client_name, case.client_phone, case.court_name, case.get('remarks'), case.get('stage')] | select | join(' ') | lower }}">
             <td class="td-num">{{ loop.index }}</td>
 
-            <td>
+            <td data-label="Case">
               <a href="{{ url_for('view_case', case_id=case.id) }}" class="case-title-link">
                 {{ case.title }}
               </a>
             </td>
 
-            <td>
+            <td data-label="Client">
               <div class="td-main">{{ case.client_name }}</div>
               <div class="td-sub">{{ case.client_phone }}</div>
             </td>
 
-            <td>
+            <td data-label="Court">
               <div class="td-main">{{ case.court_name }}</div>
               {% if case.court_number %}
                 <div class="td-sub">Court No. {{ case.court_number }}</div>
               {% endif %}
             </td>
 
-            <td>
+            <td data-label="Previous date">
               {% if case.get('prev_hearing_date') %}
                 <span class="td-prev-date">{{ case.prev_hearing_date }}</span>
               {% else %}
@@ -98,7 +121,7 @@
               {% endif %}
             </td>
 
-            <td>
+            <td data-label="Hearing">
               {% if case.hearing_date %}
                 {% if case.hearing_date < today_str %}
                   <span class="date-overdue">{{ case.hearing_date }}</span>
@@ -112,15 +135,15 @@
               {% endif %}
             </td>
 
-            <td>{{ case.hearing_time if case.hearing_time else '—' }}</td>
+            <td data-label="Time">{{ case.hearing_time if case.hearing_time else '—' }}</td>
 
-            <td>
+            <td data-label="Status">
               <span class="status-badge status-{{ case.status | lower }}">
                 {{ case.status }}
               </span>
             </td>
 
-            <td>
+            <td data-label="Stage">
               {% if case.get('stage') %}
                 <span class="stage-pill stage-pill-sm">{{ case.stage }}</span>
               {% else %}
@@ -129,7 +152,7 @@
             </td>
 
             <!-- Documents column -->
-            <td class="td-docs">
+            <td class="td-docs" data-label="Documents">
               <a href="{{ url_for('case_documents', case_id=case.id) }}"
                  class="doc-count-badge {% if doc_count == 0 %}doc-count-empty{% endif %}"
                  title="{% if doc_count == 0 %}Upload documents{% else %}{{ doc_count }} document(s) — click to manage{% endif %}">
@@ -137,7 +160,7 @@
               </a>
             </td>
 
-            <td class="td-remarks">
+            <td class="td-remarks" data-label="Remarks">
               {% if case.remarks %}
                 <span title="{{ case.remarks | e }}">
                   {{ case.remarks | truncate(40, true, '…') }}
@@ -147,17 +170,17 @@
               {% endif %}
             </td>
 
-            <td>
+            <td class="td-actions">
               <div class="action-group">
                 <a href="{{ url_for('view_case', case_id=case.id) }}"
-                   class="action-btn" title="View Case"><i class="fa-solid fa-eye"></i></a>
+                   class="action-btn" title="View Case" aria-label="View case"><i class="fa-solid fa-eye"></i></a>
                 <a href="{{ url_for('case_documents', case_id=case.id) }}"
-                   class="action-btn" title="Upload / View Documents"><i class="fa-solid fa-paperclip"></i></a>
+                   class="action-btn" title="Upload / View Documents" aria-label="Documents"><i class="fa-solid fa-paperclip"></i></a>
                 <a href="{{ url_for('edit_case', case_id=case.id) }}"
-                   class="action-btn" title="Edit Case"><i class="fa-solid fa-pen"></i></a>
+                   class="action-btn" title="Edit Case" aria-label="Edit case"><i class="fa-solid fa-pen"></i></a>
                 <button type="button"
                         class="action-btn danger js-delete-btn"
-                        title="Delete Case"
+                        title="Delete Case" aria-label="Delete case"
                         data-url="{{ url_for('delete_case', case_id=case.id) }}"
                         data-title="{{ case.title | e }}">
                   <i class="fa-solid fa-trash"></i>
@@ -167,6 +190,11 @@
 
           </tr>
           {% endfor %}
+          <tr id="case-no-match" hidden>
+            <td colspan="12" class="td-empty">
+              <i class="fa-solid fa-magnifying-glass"></i>&nbsp; No cases match your search.
+            </td>
+          </tr>
         {% else %}
           <tr>
             <td colspan="12" class="td-empty">
@@ -209,5 +237,43 @@
       }
     });
   });
+
+  // Search + status filter (all cases are already on the page)
+  (function () {
+    var search = document.getElementById('case-search');
+    var status = document.getElementById('case-status');
+    if (!search || !status) return;
+    var clear   = document.getElementById('case-clear');
+    var count   = document.getElementById('case-count');
+    var noMatch = document.getElementById('case-no-match');
+    var rows    = Array.prototype.slice.call(document.querySelectorAll('.case-row'));
+
+    function apply() {
+      var q = search.value.trim().toLowerCase();
+      var s = status.value;
+      var shown = 0;
+      rows.forEach(function (row) {
+        var ok = (!s || row.getAttribute('data-status') === s) &&
+                 (!q || row.getAttribute('data-search').indexOf(q) !== -1);
+        row.hidden = !ok;
+        if (ok) {
+          shown += 1;
+          row.querySelector('.td-num').textContent = shown;
+        }
+      });
+      noMatch.hidden = shown !== 0;
+      clear.hidden = !(q || s);
+      count.textContent = 'Showing ' + shown + ' of ' + rows.length + ' cases';
+    }
+
+    search.addEventListener('input', apply);
+    status.addEventListener('change', apply);
+    clear.addEventListener('click', function () {
+      search.value = '';
+      status.value = '';
+      apply();
+      search.focus();
+    });
+  })();
 </script>
 {% endblock %}
