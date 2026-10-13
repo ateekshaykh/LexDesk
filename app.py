@@ -82,6 +82,37 @@ def _login_account_key():
     return "login-account:" + (request.form.get("email", "").strip().lower()
                                or get_remote_address())
 
+# ── Security headers ──────────────────────────────────────────────────────────
+# Where the app loads things from: our own files, plus Font Awesome (cdnjs) and
+# the Google Fonts stylesheet/files. Pages use inline <script>/<style> blocks, so
+# those are allowed ('unsafe-inline'); the CSP therefore does not replace output
+# escaping, but it does stop framing, plugins, <base> tampering and forms that
+# post to other sites.
+_CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+    "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com",
+    "img-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+@app.after_request
+def add_security_headers(response):
+    h = response.headers
+    h.setdefault("Content-Security-Policy", _CSP)
+    h.setdefault("X-Content-Type-Options", "nosniff")       # never guess a file's type
+    h.setdefault("X-Frame-Options", "DENY")                 # clickjacking (older browsers)
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.is_secure:                                   # real HTTPS only (ProxyFix)
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
 MIN_PASSWORD_LENGTH = 8
 
 # ── Upload config ─────────────────────────────────────────────────────────────
