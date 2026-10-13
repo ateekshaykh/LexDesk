@@ -22,6 +22,7 @@
 
   <div class="profile-card">
     <form method="POST" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <!-- ── Section 1: Case Information ─────────────────────────────────── -->
       <div class="section-label"><i class="fa-solid fa-clipboard-list"></i> Case Information</div>

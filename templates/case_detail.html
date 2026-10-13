@@ -180,6 +180,7 @@
       {% if case.reminder_sent %}
       <div class="cd-reset-row">
         <form method="POST" action="{{ url_for('reset_reminder', case_id=case.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <button type="submit" class="btn-apple btn-secondary-apple"
                   style="font-size:12px;padding:6px 14px;">
             <i class="fa-solid fa-rotate-left"></i> Reset Reminder Flag
@@ -231,7 +232,9 @@
 </div>
 
 <!-- Hidden delete form -->
-<form id="cd-delete-form" method="POST" style="display:none;"></form>
+<form id="cd-delete-form" method="POST" style="display:none;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+</form>
 {% endblock %}
 
 {% block extra_js %}

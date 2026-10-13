@@ -37,6 +37,7 @@
       </div>
     </div>
     <form method="POST" action="{{ url_for('reminders_toggle') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       {% if cfg.reminders_enabled %}
       <button type="submit" class="btn-apple btn-pause"><i class="fa-solid fa-pause"></i> Pause</button>
       {% else %}
@@ -85,6 +86,7 @@
         </p>
         <div class="agent-trigger-btns">
           <form method="POST" action="{{ url_for('reminders_run_now') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="dry_run" value="1" />
             <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
               <i class="fa-solid fa-flask"></i> Dry Run
@@ -92,6 +94,7 @@
           </form>
           <form method="POST" action="{{ url_for('reminders_run_now') }}"
                 onsubmit="return confirm('This will send REAL emails to clients. Continue?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="dry_run" value="0" />
             <button type="submit" class="btn-apple btn-primary-apple btn-sm">
               <i class="fa-solid fa-paper-plane"></i> Send Emails
@@ -154,6 +157,7 @@
         <div class="section-label"><i class="fa-solid fa-gear"></i> Configuration</div>
 
         <form method="POST" action="{{ url_for('reminders_config_save') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
           <!-- Timing -->
           <div class="form-group">

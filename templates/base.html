@@ -79,9 +79,12 @@
             <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">
               <i class="fa-solid fa-user"></i> Profile
             </a>
-            <a href="{{ url_for('logout') }}" class="nav-avatar-menu-item">
-              <i class="fa-solid fa-right-from-bracket"></i> Logout
-            </a>
+            <form method="POST" action="{{ url_for('logout') }}" class="nav-avatar-menu-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="nav-avatar-menu-item">
+                <i class="fa-solid fa-right-from-bracket"></i> Logout
+              </button>
+            </form>
           </div>
         </div>
       </div>

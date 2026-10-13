@@ -27,6 +27,7 @@
     {% endwith %}
 
     <form method="POST" action="{{ url_for('register') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <!-- Row 1 -->
       <div class="form-row">

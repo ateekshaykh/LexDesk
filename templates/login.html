@@ -27,6 +27,7 @@
     {% endwith %}
 
     <form method="POST" action="{{ url_for('login') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <div class="form-group">
         <label class="form-label" for="email">Email Address</label>

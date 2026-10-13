@@ -179,7 +179,9 @@
   {% endif %}
 
   <!-- Hidden delete form — shared, action set by JS -->
-  <form id="delete-form" method="POST" style="display:none;"></form>
+  <form id="delete-form" method="POST" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+  </form>
 
 </div>
 {% endblock %}

@@ -7,6 +7,7 @@ from flask import (Flask, render_template, request, redirect,
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from timeutil import now as local_now
@@ -45,6 +46,19 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Secret key from environment — never hard-coded
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
+
+# ── Session cookie & CSRF hardening ───────────────────────────────────────────
+# Lax: the browser doesn't attach the session cookie to cross-site POSTs.
+# Secure: the cookie is only ever sent over HTTPS. Set SESSION_COOKIE_SECURE=0
+# in a local .env only if your browser refuses Secure cookies on http://localhost.
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "1") != "0"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+# Every POST must carry the per-session token from csrf_token() (see the forms
+# in templates/). The token lasts as long as the login session, so a form left
+# open for hours still submits.
+app.config["WTF_CSRF_TIME_LIMIT"] = None
+csrf = CSRFProtect(app)
 
 MIN_PASSWORD_LENGTH = 6
 
@@ -140,6 +154,12 @@ def page_not_found(e):
     return _error_page(404, "Page not found",
                        "That page doesn't exist, or it has been moved or deleted.")
 
+@app.errorhandler(CSRFError)
+def csrf_failed(e):
+    return _error_page(400, "Request could not be verified",
+                       "Your session may have expired, or the page was open for too long. "
+                       "Go back, refresh the page and try again.")
+
 @app.errorhandler(413)
 def file_too_large(e):
     return _error_page(413, "File too large",
@@ -225,7 +245,7 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     flash("You have been logged out.", "success")

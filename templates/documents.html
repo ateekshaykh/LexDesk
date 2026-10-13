@@ -16,6 +16,7 @@
     <div class="section-label" style="margin-bottom:1rem;"><i class="fa-solid fa-paperclip"></i> Upload New Document</div>
 
     <form method="POST" enctype="multipart/form-data" id="upload-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <!-- Drop Zone -->
       <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
@@ -94,6 +95,7 @@
           <form method="POST" action="{{ url_for('delete_doc', doc_id=doc.id) }}"
                 onsubmit="return confirm('Delete \'{{ doc.orig_name }}\'? This cannot be undone.');"
                 style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <button type="submit" class="action-btn danger" title="Delete"><i class="fa-solid fa-trash"></i></button>
           </form>
         </div>

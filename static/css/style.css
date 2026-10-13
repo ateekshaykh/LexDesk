@@ -180,6 +180,16 @@ body.has-nav { padding-top: var(--nav-h); }
 }
 .nav-avatar-menu-item:hover { color: var(--text-primary); background: rgba(0,0,0,0.05); }
 .nav-avatar-menu-item i { width: 14px; text-align: center; color: var(--text-tertiary); }
+/* Logout is a POST form: make its button look like the link items above */
+.nav-avatar-menu-form { display: block; }
+button.nav-avatar-menu-item {
+  width: 100%;
+  background: none;
+  border: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 
 /* ══════════════════════════════════════════════════════════════════════════
    AUTH PAGES
