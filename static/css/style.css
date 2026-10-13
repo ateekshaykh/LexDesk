@@ -1359,3 +1359,55 @@ dialog.modal::backdrop {
 .case-card-actions .action-btn { width: 38px; height: 38px; font-size: 14px; }
 
 .empty-state { text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary); font-size: 14px; border-radius: var(--radius-md); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EMPTY STATES & ERROR PAGE ACTIONS
+   ══════════════════════════════════════════════════════════════════════════ */
+.empty-state-icon  { font-size: 2rem; color: var(--gold); margin-bottom: 0.6rem; }
+.empty-state-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.35rem; }
+.empty-state-text  { max-width: 44ch; margin: 0 auto 1.1rem; line-height: 1.6; }
+.empty-state .btn-apple { width: auto; }
+.error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 0.25rem; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MOBILE POLISH
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Phones: nav links become icon buttons so nothing is cut off. The text stays
+   in the page for screen readers. */
+@media (max-width: 480px) {
+  .nav-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .nav-link-item {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; padding: 0; font-size: 15px; border-radius: 10px;
+  }
+}
+/* Very narrow phones (320px): drop the date text, keep its icon */
+@media (max-width: 340px) {
+  .nav-date-short { display: none; }
+  .nav-date { padding: 4px 8px; }
+}
+
+/* Touch-sized controls on small screens (roughly 40px) */
+@media (max-width: 640px) {
+  .nav-avatar, .theme-toggle { width: 38px; height: 38px; }
+  .case-card-actions .action-btn, .action-btn { width: 40px; height: 40px; }
+  .doc-count-badge { min-height: 32px; padding: 3px 12px; }
+  .btn-sm { padding: 11px 16px !important; }
+  .btn-pause, .btn-resume { padding: 11px 20px; }
+  .site-footer-link { min-height: 40px; }
+  .nav-brand { min-height: 40px; min-width: 36px; }
+  .breadcrumbs a { padding: 8px 6px; }
+}
+
+/* Stat cards: tighter on phones, and an odd last card spans the full row
+   instead of leaving a gap */
+@media (max-width: 639px) {
+  .stats-row > .stat-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .stat-card { padding: 0.85rem; }
+  .stat-card .stat-icon  { font-size: 1.2rem; margin-bottom: 4px; }
+  .stat-card .stat-value { font-size: 1.5rem; }
+}

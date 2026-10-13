@@ -53,12 +53,14 @@
 
       <div class="nav-links">
         <a href="{{ url_for('dashboard') }}"
-           class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
-          Dashboard
+           class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}"
+           title="Dashboard">
+          <i class="fa-solid fa-house" aria-hidden="true"></i> <span class="nav-label">Dashboard</span>
         </a>
         <a href="{{ url_for('reminders_dashboard') }}"
-           class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}">
-          <i class="fa-solid fa-bell" aria-hidden="true"></i> Reminders
+           class="nav-link-item {% if request.endpoint == 'reminders_dashboard' %}active{% endif %}"
+           title="Reminders">
+          <i class="fa-solid fa-bell" aria-hidden="true"></i> <span class="nav-label">Reminders</span>
         </a>
       </div>
 
@@ -73,7 +75,7 @@
         <div class="nav-avatar-wrap">
           <button type="button" class="nav-avatar" id="avatar-btn"
                   title="{{ session.lawyer }}" aria-haspopup="true" aria-expanded="false">
-            {{ session.lawyer[0].upper() if session.lawyer else '?' }}
+            {{ session.lawyer | initial }}
           </button>
           <div class="nav-avatar-menu" id="avatar-menu">
             <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">

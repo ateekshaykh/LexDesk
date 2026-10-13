@@ -12,7 +12,7 @@
   <!-- Profile Display Card -->
   <div class="profile-card">
     <div class="profile-header">
-      <div class="profile-avatar">{{ lawyer.name[0].upper() }}</div>
+      <div class="profile-avatar">{{ lawyer.name | initial }}</div>
       <div class="profile-meta">
         <h2>{{ lawyer.name }}</h2>
         <p>{{ lawyer.email }}</p>

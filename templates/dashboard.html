@@ -5,7 +5,7 @@
 <div class="page-wrapper">
 
   <!-- Header -->
-  <h1 class="page-title">Good day, {{ lawyer.name.split()[0] }}.</h1><br>
+  <h1 class="page-title">Good day, {{ lawyer.name | first_name }}.</h1><br>
   <p class="page-subtitle" style="margin-top:-1.5rem;">Here's an overview of your practice.</p>
 
   <!-- Stats Row -->
@@ -51,7 +51,7 @@
     <div class="dash-search">
       <i class="fa-solid fa-magnifying-glass"></i>
       <input type="search" id="case-search" class="form-control-apple"
-             placeholder="Search title, client, court, phone or remarks"
+             placeholder="Search cases"
              aria-label="Search cases" autocomplete="off" />
     </div>
     <select id="case-status" class="form-control-apple dash-status" aria-label="Filter by status">
@@ -168,13 +168,17 @@
     {% endfor %}
   </div>
 
-  <p id="case-no-match" class="empty-state" hidden>
-    <i class="fa-solid fa-magnifying-glass"></i>&nbsp; No cases match your search.
-  </p>
+  <div id="case-no-match" class="empty-state" hidden>
+    <div class="empty-state-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
+    <h3 class="empty-state-title">No matching cases</h3>
+    <p class="empty-state-text">Nothing matches your search or filter. Try different words, or clear the filters to see all your cases.</p>
+  </div>
   {% else %}
   <div class="empty-state">
-    <i class="fa-solid fa-folder-open"></i>&nbsp; No cases yet.
-    <a href="{{ url_for('add_case') }}" class="link-apple">Add your first case →</a>
+    <div class="empty-state-icon"><i class="fa-solid fa-folder-open"></i></div>
+    <h3 class="empty-state-title">No cases yet</h3>
+    <p class="empty-state-text">Add your first case to keep its court dates and documents in one place, and email your client before each hearing.</p>
+    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-sm">+ Add your first case</a>
   </div>
   {% endif %}
 

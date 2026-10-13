@@ -9,8 +9,13 @@
   <p class="error-code">{{ code }}</p>
   <h1>{{ title }}</h1>
   <p class="error-message">{{ message }}</p>
-  <a href="{{ url_for('index') }}" class="btn-apple btn-primary-apple">
-    {% if session.get('lawyer_id') %}Back to dashboard{% else %}Back to LexDesk{% endif %}
-  </a>
+  <div class="error-actions">
+    <a href="{{ url_for('index') }}" class="btn-apple btn-primary-apple">
+      {% if session.get('lawyer_id') %}Back to dashboard{% else %}Back to LexDesk{% endif %}
+    </a>
+    {% if code != 404 %}
+    <button type="button" class="btn-apple btn-secondary-apple" onclick="history.back()">Go back</button>
+    {% endif %}
+  </div>
 </main>
 {% endblock %}

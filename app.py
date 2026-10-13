@@ -162,6 +162,26 @@ def login_required():
     return "lawyer_id" not in session
 
 
+# "Adv. Riya Sharma" should greet as "Riya" and show an "R" avatar, not "Adv.".
+_TITLES = {"adv", "advocate", "dr", "mr", "mrs", "ms", "miss", "shri", "smt",
+           "prof", "justice", "hon", "sir", "madam"}
+
+def first_name(full_name):
+    parts = (full_name or "").split()
+    for part in parts:
+        if part.lower().strip(".,") not in _TITLES:
+            return part
+    return parts[0] if parts else "there"
+
+@app.template_filter("first_name")
+def _first_name_filter(full_name):
+    return first_name(full_name)
+
+@app.template_filter("initial")
+def _initial_filter(full_name):
+    return first_name(full_name)[:1].upper() or "?"
+
+
 @app.context_processor
 def inject_password_rules():
     return {"min_password_length": MIN_PASSWORD_LENGTH}
@@ -195,7 +215,7 @@ def end_revoked_sessions():
     # Sessions created before this check existed carry no version: treat as 0.
     if not lawyer or lawyer["session_version"] != session.get("sv", 0):
         session.clear()
-        flash("You were signed out. Please sign in again.", "error")
+        flash("For your security you've been signed out. Please sign in again.", "error")
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  AUTH ROUTES
@@ -210,30 +230,44 @@ def _error_page(code, title, message):
 
 @app.errorhandler(404)
 def page_not_found(e):
-    return _error_page(404, "Page not found",
-                       "That page doesn't exist, or it has been moved or deleted.")
+    return _error_page(404, "We can't find that page",
+                       "The link may be out of date, or the page may have been moved or deleted.")
+
+@app.errorhandler(400)
+def bad_request(e):
+    return _error_page(400, "We couldn't understand that request",
+                       "Something was missing or not quite right. Go back, check what you "
+                       "entered and try again.")
+
+@app.errorhandler(405)
+def method_not_allowed(e):
+    return _error_page(405, "That page can't be opened this way",
+                       "Use the buttons inside LexDesk to do that. If you followed an old "
+                       "link or bookmark, head back to the dashboard.")
 
 @app.errorhandler(CSRFError)
 def csrf_failed(e):
-    return _error_page(400, "Request could not be verified",
-                       "Your session may have expired, or the page was open for too long. "
-                       "Go back, refresh the page and try again.")
+    return _error_page(400, "Your session timed out",
+                       "For your security the page can only stay open for so long. "
+                       "Go back, refresh it and try again. Nothing was saved or changed.")
 
 @app.errorhandler(429)
 def too_many_requests(e):
-    return _error_page(429, "Too many attempts",
-                       "You've made too many attempts in a short time. "
-                       "Please wait a few minutes and try again.")
+    return _error_page(429, "Please slow down a little",
+                       "There have been too many attempts in a short time. "
+                       "Wait a few minutes, then try again.")
 
 @app.errorhandler(413)
 def file_too_large(e):
-    return _error_page(413, "File too large",
-                       "Uploads can be up to 10 MB. Choose a smaller file and try again.")
+    return _error_page(413, "That file is too large",
+                       "Files can be up to 10 MB each. Choose a smaller file, or compress "
+                       "this one, and try again.")
 
 @app.errorhandler(500)
 def server_error(e):
-    return _error_page(500, "Something went wrong",
-                       "We couldn't complete that request. Please try again in a moment.")
+    return _error_page(500, "Something went wrong on our side",
+                       "We couldn't finish that. Please try again in a moment. If it keeps "
+                       "happening, your information is safe and you can come back later.")
 
 
 @app.route("/")
@@ -259,16 +293,16 @@ def register():
         confirm        = request.form.get("confirm_password","").strip()
 
         if not all([name, email, phone, bar_number, password]):
-            flash("All required fields must be filled.", "error")
+            flash("Please fill in your name, email, phone number, Bar Council number and password.", "error")
             return render_template("register.html")
         if password != confirm:
-            flash("Passwords do not match.", "error")
+            flash("The two passwords don't match. Please type them again.", "error")
             return render_template("register.html")
         if len(password) < MIN_PASSWORD_LENGTH:
-            flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
+            flash(f"Please choose a password with at least {MIN_PASSWORD_LENGTH} characters.", "error")
             return render_template("register.html")
         if find_lawyer_by_email(email):
-            flash("An account with this email already exists. Please log in.", "error")
+            flash("There's already an account with this email. Try signing in instead.", "error")
             return render_template("register.html")
 
         new_lawyer = {
@@ -310,7 +344,7 @@ def login():
             flash(f"Welcome back, {lawyer['name']}!", "success")
             return redirect(url_for("dashboard"))
 
-        flash("Invalid email or password.", "error")
+        flash("We couldn't sign you in with that email and password. Please check them and try again.", "error")
 
     return render_template("login.html")
 
@@ -374,7 +408,7 @@ def add_case():
         court_name   = request.form.get("court_name","").strip()
 
         if not all([title, client_name, client_phone, court_name]):
-            flash("Case title, client name, phone, and court name are required.", "error")
+            flash("Please fill in the case title, client name, client phone and court name.", "error")
             return render_template("case_form.html", action="Add", case={})
         if not _client_email_ok(request.form.get("client_email", "")):
             return render_template("case_form.html", action="Add",
@@ -416,7 +450,7 @@ def view_case(case_id):
     lid  = session["lawyer_id"]
     case = get_case_by_id(case_id, lid)
     if not case:
-        flash("Case not found.", "error")
+        flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
     return render_template("case_detail.html",
                            case=case, documents=docs_for_case(case_id, lid))
@@ -428,7 +462,7 @@ def edit_case(case_id):
     lid  = session["lawyer_id"]
     case = get_case_by_id(case_id, lid)
     if not case:
-        flash("Case not found.", "error")
+        flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
 
     if request.method == "POST":
@@ -456,7 +490,7 @@ def edit_case(case_id):
             return render_template("case_form.html", action="Edit",
                                    case={**case, **updated})
         if not update_case(updated, lid):
-            flash("Case not found.", "error")
+            flash("We couldn't find that case. It may have been deleted.", "error")
             return redirect(url_for("dashboard"))
         flash("Case updated successfully.", "success")
         return redirect(url_for("view_case", case_id=case_id))
@@ -470,7 +504,7 @@ def delete_case(case_id):
     lid  = session["lawyer_id"]
     case = get_case_by_id(case_id, lid)
     if not case:
-        flash("Case not found.", "error")
+        flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
     # Documents cascade-delete via FK — no manual cleanup needed
     db_delete_case(case_id, lid)
@@ -482,9 +516,9 @@ def delete_case(case_id):
 def reset_reminder(case_id):
     if login_required(): return redirect(url_for("login"))
     if not reset_reminder_flags(case_id, session["lawyer_id"]):
-        flash("Case not found.", "error")
+        flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
-    flash("Reminder flag reset. Will re-send on next scheduled run.", "success")
+    flash("Reminder reset. It will be sent again on the next scheduled run.", "success")
     return redirect(url_for("view_case", case_id=case_id))
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -497,20 +531,20 @@ def case_documents(case_id):
     lid  = session["lawyer_id"]
     case = get_case_by_id(case_id, lid)
     if not case:
-        flash("Case not found.", "error")
+        flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
 
     if request.method == "POST":
         if "file" not in request.files:
-            flash("No file selected.", "error")
+            flash("Choose a file to upload first.", "error")
             return redirect(request.url)
         file  = request.files["file"]
         label = request.form.get("label","").strip()
         if file.filename == "":
-            flash("No file selected.", "error")
+            flash("Choose a file to upload first.", "error")
             return redirect(request.url)
         if not allowed_file(file.filename):
-            flash("File type not allowed. Allowed: PDF, images, DOC/DOCX.", "error")
+            flash("That file type isn't supported. You can upload PDF, image (PNG, JPG, GIF, WEBP) or Word (DOC, DOCX) files.", "error")
             return redirect(request.url)
 
         ext         = file.filename.rsplit(".",1)[1].lower()
@@ -542,7 +576,7 @@ def download_doc(doc_id):
     if login_required(): return redirect(url_for("login"))
     file_bytes, orig_name = get_doc_bytes(doc_id, session["lawyer_id"])
     if not file_bytes:
-        flash("Document not found.", "error")
+        flash("We couldn't find that document. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
     return send_file(
         io.BytesIO(file_bytes),
@@ -557,7 +591,7 @@ def delete_doc(doc_id):
     lid = session["lawyer_id"]
     doc = get_doc_by_id(doc_id, lid)
     if not doc:
-        flash("Document not found.", "error")
+        flash("We couldn't find that document. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
     db_delete_doc(doc_id, lid)
     flash(f"'{doc['orig_name']}' deleted.", "success")
@@ -683,7 +717,7 @@ def change_password():
     elif len(new) < MIN_PASSWORD_LENGTH:
         flash(f"New password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
     elif new != confirm:
-        flash("The new passwords do not match.", "error")
+        flash("The new passwords don't match.", "error")
     elif new == current:
         flash("Choose a password different from your current one.", "error")
     else:

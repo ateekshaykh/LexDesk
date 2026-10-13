@@ -34,12 +34,13 @@
         <div class="form-group">
           <label class="form-label" for="name">Full Name <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="text" id="name" name="name"
-                 placeholder="Adv. Riya Sharma" required />
+                 placeholder="Adv. Riya Sharma" autocomplete="name" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="email">Email Address <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="email" id="email" name="email"
-                 placeholder="riya@lawfirm.in" required />
+                 placeholder="riya@lawfirm.in" autocomplete="username" inputmode="email"
+                 autocapitalize="none" spellcheck="false" required />
         </div>
       </div>
 
@@ -48,12 +49,12 @@
         <div class="form-group">
           <label class="form-label" for="phone">Phone Number <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="tel" id="phone" name="phone"
-                 placeholder="+91 98765 43210" required />
+                 placeholder="+91 98765 43210" autocomplete="tel" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="bar_number">Bar Council Number <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
-                 placeholder="MH/1234/2015" required />
+                 placeholder="MH/1234/2015" autocomplete="off" required />
         </div>
       </div>
 
@@ -61,7 +62,7 @@
       <div class="form-group">
         <label class="form-label" for="specialization">Area of Specialization</label>
         <input class="form-control-apple" type="text" id="specialization" name="specialization"
-               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" />
+               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" autocomplete="off" />
       </div>
 
       <!-- Passwords -->
@@ -75,7 +76,8 @@
         <div class="form-group">
           <label class="form-label" for="confirm_password">Confirm Password <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
-                 placeholder="Repeat password" required />
+                 placeholder="Repeat password" minlength="{{ min_password_length }}"
+                 autocomplete="new-password" required />
         </div>
       </div>
 
