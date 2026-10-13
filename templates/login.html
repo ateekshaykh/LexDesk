@@ -10,7 +10,9 @@
 
     <!-- Logo -->
     <div class="auth-logo">
-      <img class="icon" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="LexDesk" />
+      <a href="{{ url_for('index') }}" class="auth-logo-link" title="Back to the LexDesk homepage">
+        <img class="icon" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="LexDesk — home" />
+      </a>
       <h1>Welcome back</h1>
       <p>Sign in to your LexDesk account</p>
     </div>

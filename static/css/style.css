@@ -232,6 +232,9 @@ button.nav-avatar-menu-item {
   margin-bottom: 0.75rem;
   box-shadow: 0 4px 14px rgba(18,49,94,0.3);
 }
+.auth-logo-link { display: inline-block; border-radius: 50%; line-height: 0; transition: var(--transition); }
+.auth-logo-link:hover { transform: scale(1.05); }
+.auth-logo-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .auth-logo h1 {
   font-family: var(--font-display);
   font-size: 1.5rem;
