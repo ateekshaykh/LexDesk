@@ -33,6 +33,7 @@ from timeutil import now as local_now
 from database import (
     load_lawyers,
     load_cases_for_lawyer,
+    find_lawyer_by_id,
     set_reminder_sent,
     set_second_reminder_sent,
     append_reminder_log,
@@ -109,9 +110,11 @@ def format_time_display(time_str):
 #  EMAIL BUILDER
 # ══════════════════════════════════════════════════════════════════════════════
 
-def build_email(case, reminder_type="first"):
+def build_email(case, reminder_type="first", lawyer=None):
     """
     Build the email subject, HTML body, and plain-text fallback.
+    `lawyer` is the sending lawyer's account row; their name and contact
+    details go in the email so the client knows who it is from.
     Returns: (subject: str, html_body: str, plain_body: str)
     reminder_type: "first" | "second"
     """
@@ -139,6 +142,17 @@ def build_email(case, reminder_type="first"):
     h_hearing_dt  = _esc(hearing_dt)
     h_court       = _esc(court)
 
+    # ── Who this is from ─────────────────────────────────────────────────────
+    # Self-declared at sign-up (not verified), so treated like any other
+    # user-supplied text: cleaned, capped and escaped.
+    lawyer      = lawyer or {}
+    lw_name     = _text(lawyer.get("name"),       100)
+    lw_bar      = _text(lawyer.get("bar_number"),  40)
+    lw_phone    = _text(lawyer.get("phone"),       30)
+    lw_email    = _text(lawyer.get("email"),      120)
+    from_whom   = lw_name or "your lawyer"
+    h_from_whom = _esc(from_whom)
+
     # ── Subject ───────────────────────────────────────────────────────────────
     if reminder_type == "second":
         subject = f"URGENT: Your hearing is today — {case_title}"
@@ -149,91 +163,130 @@ def build_email(case, reminder_type="first"):
     # ── Plain text fallback ───────────────────────────────────────────────────
     plain = f"Dear {client_name},\n\n"
     if reminder_type == "second":
-        plain += "URGENT: Your court hearing is coming up very soon.\n\n"
+        plain += f"URGENT: Your court hearing is coming up very soon. (From {from_whom})\n\n"
     else:
-        plain += "This is a reminder about your upcoming court hearing.\n\n"
+        plain += f"This is a reminder from {from_whom} about your upcoming court hearing.\n\n"
     plain += f"Case      : {case_title}\n"
     if case_number: plain += f"Case No.  : {case_number}\n"
     if fir_number:  plain += f"FIR No.   : {fir_number}\n"
     plain += f"Date/Time : {hearing_dt}\n"
     plain += f"Court     : {court}\n\n"
     plain += "Please carry all necessary documents and be present on time.\n\n"
-    plain += "Regards,\nYour Lawyer's Office\n(Sent via LexDesk)"
+    plain += f"Regards,\n{lw_name or 'Your lawyer'}\n"
+    if lw_bar:   plain += f"Bar Council No.: {lw_bar}\n"
+    if lw_phone: plain += f"Phone: {lw_phone}\n"
+    if lw_email: plain += f"Email: {lw_email}\n"
+    plain += ("\n(Sent via LexDesk. Replies to this message are not read; "
+              "please contact your lawyer directly.)")
 
     # ── HTML ─────────────────────────────────────────────────────────────────
+    # Same look as the web app: warm paper background, navy and gold, serif
+    # headings. Email clients can't load icon fonts and often block images, so
+    # the design is typographic — no emoji, no icon font, no remote images.
+    NAVY, INK, MUTED, FAINT = "#12315e", "#14213d", "#5c6473", "#97a0ae"
+    GOLD, GOLD_LINE, GOLD_SOFT = "#a9782f", "#d8c48f", "#f3e8cf"
+    PAPER, RULE, TINT = "#f8f6f0", "#e4dfd0", "#eef1f6"
+    SERIF = "Lora,Georgia,'Times New Roman',serif"
+    SANS  = ("'Public Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',"
+             "Roboto,Helvetica,Arial,sans-serif")
+
+    # "Your lawyer" card: who sent this and how to reach them. Contact details
+    # are shown as plain text (never links), and only the ones provided.
+    contact_lines = ""
+    if lw_bar:
+        contact_lines += f"Bar Council No.: {_esc(lw_bar)}<br>"
+    if lw_phone:
+        contact_lines += f"Phone: {_esc(lw_phone)}<br>"
+    if lw_email:
+        contact_lines += f"Email: {_esc(lw_email)}<br>"
+    lawyer_block = f"""
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="border-top:1px solid {RULE};">
+              <tr>
+                <td style="padding-top:18px;font-family:{SANS};font-size:13px;
+                           color:{MUTED};line-height:1.7;">
+                  <span style="font-size:11px;font-weight:700;letter-spacing:.09em;
+                               text-transform:uppercase;color:{GOLD};">Your lawyer</span><br>
+                  <strong style="font-family:{SERIF};font-size:17px;font-weight:600;
+                                 color:{INK};">{h_from_whom if lw_name else "Your lawyer's office"}</strong><br>
+                  {contact_lines}
+                </td>
+              </tr>
+            </table>"""
+
     urgency_banner = ""
     if reminder_type == "second":
-        urgency_banner = """
+        urgency_banner = f"""
         <tr>
-          <td style="background:#fff3cd;border-left:4px solid #ffc107;
-                     padding:12px 20px;font-size:14px;color:#856404;">
-            ⚠️ <strong>Urgent:</strong> Your hearing is coming up very soon.
-            Please ensure you are ready and on your way.
+          <td style="background:{GOLD_SOFT};border-bottom:1px solid {GOLD_LINE};
+                     padding:14px 32px;font-family:{SANS};font-size:14px;
+                     color:{INK};line-height:1.5;">
+            <strong style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+                           color:{GOLD};">Urgent</strong><br>
+            Your hearing is coming up very soon. Please make sure you are ready
+            and on your way.
           </td>
         </tr>"""
 
-    case_rows = f"""
+    def _row(label, value, strong=False):
+        size   = "17px" if strong else "14px"
+        weight = "700"  if strong else "600"
+        color  = NAVY   if strong else INK
+        return f"""
         <tr>
-          <td style="padding:6px 0;font-size:14px;color:#6e6e73;width:130px;">Case</td>
-          <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {h_case_title}
-          </td>
+          <td style="padding:9px 0;border-top:1px solid {RULE};font-family:{SANS};
+                     font-size:12px;font-weight:600;letter-spacing:.05em;
+                     text-transform:uppercase;color:{FAINT};width:120px;
+                     vertical-align:top;">{label}</td>
+          <td style="padding:9px 0;border-top:1px solid {RULE};font-family:{SANS};
+                     font-size:{size};font-weight:{weight};color:{color};
+                     line-height:1.4;">{value}</td>
         </tr>"""
+
+    case_rows = _row("Case", h_case_title)
     if case_number:
-        case_rows += f"""
-        <tr>
-          <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Case No.</td>
-          <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {h_case_number}
-          </td>
-        </tr>"""
+        case_rows += _row("Case No.", h_case_number)
     if fir_number:
-        case_rows += f"""
-        <tr>
-          <td style="padding:6px 0;font-size:14px;color:#6e6e73;">FIR No.</td>
-          <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {h_fir_number}
-          </td>
-        </tr>"""
-    case_rows += f"""
-        <tr>
-          <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Date &amp; Time</td>
-          <td style="padding:6px 0;font-size:16px;color:#1d1d1f;font-weight:700;">
-            {h_hearing_dt}
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Court</td>
-          <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {h_court}
-          </td>
-        </tr>"""
+        case_rows += _row("FIR No.", h_fir_number)
+    case_rows += _row("Date &amp; Time", h_hearing_dt, strong=True)
+    case_rows += _row("Court", h_court)
+
+    intro = (
+        f"This is an <strong>urgent reminder</strong> from <strong>{h_from_whom}</strong> "
+        "that your court hearing is coming up very soon."
+        if reminder_type == "second" else
+        f"This is a reminder from <strong>{h_from_whom}</strong> about your upcoming "
+        "court hearing. Please review the details below."
+    )
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="color-scheme" content="light"/>
+  <meta name="supported-color-schemes" content="light"/>
   <title>{h_subject}</title>
 </head>
-<body style="margin:0;padding:0;background:#f5f5f7;
-             font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0"
-         style="background:#f5f5f7;padding:40px 16px;">
+<body style="margin:0;padding:0;background:{PAPER};font-family:{SANS};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+         style="background:{PAPER};padding:32px 16px;">
     <tr><td align="center">
-      <table width="100%" cellpadding="0" cellspacing="0"
-             style="max-width:560px;background:#ffffff;border-radius:16px;
-                    overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+             style="max-width:560px;background:#ffffff;border:1px solid {RULE};
+                    border-radius:14px;overflow:hidden;">
 
         <!-- Header -->
         <tr>
-          <td style="background:linear-gradient(135deg,#0071e3,#34aadc);
-                     padding:28px 32px;text-align:center;">
-            <div style="font-size:28px;margin-bottom:8px;">⚖️</div>
-            <div style="font-size:22px;font-weight:600;color:#fff;letter-spacing:-.5px;">
-              LexDesk
+          <td style="background:{NAVY};border-bottom:3px solid {GOLD};
+                     padding:26px 32px;text-align:center;">
+            <div style="font-family:{SERIF};font-size:26px;font-weight:600;
+                        color:#ffffff;letter-spacing:-.01em;">
+              Lex<span style="color:{GOLD_LINE};">Desk</span>
             </div>
-            <div style="font-size:13px;color:rgba(255,255,255,.8);margin-top:4px;">
+            <div style="font-family:{SANS};font-size:11px;font-weight:600;
+                        letter-spacing:.14em;text-transform:uppercase;
+                        color:{GOLD_LINE};margin-top:6px;">
               Hearing Reminder
             </div>
           </td>
@@ -243,51 +296,55 @@ def build_email(case, reminder_type="first"):
 
         <!-- Body -->
         <tr>
-          <td style="padding:28px 32px;">
-            <p style="font-size:16px;color:#1d1d1f;margin:0 0 8px 0;">
-              Dear <strong>{h_client_name}</strong>,
+          <td style="padding:30px 32px 28px 32px;">
+            <p style="font-family:{SERIF};font-size:20px;font-weight:600;
+                      color:{INK};margin:0 0 10px 0;">
+              Dear {h_client_name},
             </p>
-            <p style="font-size:14px;color:#6e6e73;margin:0 0 24px 0;line-height:1.6;">
-              {"This is an <strong>urgent reminder</strong> that your court hearing is coming up very soon."
-               if reminder_type == "second"
-               else "This is a reminder about your upcoming court hearing. Please review the details below."}
+            <p style="font-family:{SANS};font-size:14px;color:{MUTED};
+                      margin:0 0 24px 0;line-height:1.7;">
+              {intro}
             </p>
 
             <!-- Case details -->
-            <table width="100%" cellpadding="0" cellspacing="0"
-                   style="background:#f5f5f7;border-radius:12px;
-                          padding:20px;margin-bottom:24px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="margin-bottom:24px;border-bottom:1px solid {RULE};">
               {case_rows}
             </table>
 
             <!-- Documents reminder -->
-            <table width="100%" cellpadding="0" cellspacing="0"
-                   style="background:#e8f0fb;border-radius:10px;
-                          padding:14px 20px;margin-bottom:24px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="background:{TINT};border-left:3px solid {NAVY};
+                          margin-bottom:24px;">
               <tr>
-                <td style="font-size:14px;color:#0058b0;line-height:1.6;">
-                  📁 <strong>Remember to carry:</strong> all case documents,
+                <td style="padding:14px 18px;font-family:{SANS};font-size:14px;
+                           color:{INK};line-height:1.7;">
+                  <strong>Remember to carry</strong> all case documents,
                   identity proof, and any evidence or affidavits relevant
                   to this hearing.
                 </td>
               </tr>
             </table>
 
-            <p style="font-size:14px;color:#6e6e73;margin:0;line-height:1.6;">
+            <p style="font-family:{SANS};font-size:14px;color:{MUTED};
+                      margin:0 0 26px 0;line-height:1.7;">
               Please be present at the court
-              <strong>at least 15 minutes before the scheduled time</strong>.
+              <strong style="color:{INK};">at least 15 minutes before the scheduled time</strong>.
             </p>
+
+            {lawyer_block}
           </td>
         </tr>
 
         <!-- Footer -->
         <tr>
-          <td style="background:#f5f5f7;padding:20px 32px;
-                     border-top:1px solid #e5e5ea;text-align:center;">
-            <p style="font-size:12px;color:#aeaeb2;margin:0;line-height:1.6;">
+          <td style="background:{PAPER};padding:20px 32px;border-top:1px solid {RULE};
+                     text-align:center;">
+            <p style="font-family:{SANS};font-size:12px;color:{FAINT};margin:0;
+                      line-height:1.7;">
               This email was sent automatically by LexDesk.<br>
-              Please do not reply to this email.<br>
-              Contact your lawyer's office directly for any queries.
+              Replies to this email are not read.<br>
+              For any queries, contact {h_from_whom} directly using the details above.
             </p>
           </td>
         </tr>
@@ -445,6 +502,13 @@ class HearingReminderService:
         self.dry_run   = dry_run
         self.results   = []
         self._sent_today = None     # looked up the first time we are about to send
+        self._lawyer_row = None     # the sending lawyer, loaded when first needed
+
+    def _lawyer(self):
+        """The sending lawyer's account (name, phone, ...), shown in the email."""
+        if self._lawyer_row is None:
+            self._lawyer_row = find_lawyer_by_id(self.lawyer_id) or {}
+        return self._lawyer_row
 
     def _quota_left(self):
         """How many more emails this lawyer may send today (DAILY_EMAIL_LIMIT)."""
@@ -529,7 +593,7 @@ class HearingReminderService:
             return _skip("Already sent", "Skipped: reminder already sent")
 
         # ── All conditions met ─────────────────────────────────────────────────
-        subject, html_body, plain_body = build_email(case, "first")
+        subject, html_body, plain_body = build_email(case, "first", self._lawyer())
 
         if self.dry_run:
             append_reminder_log(cid, title, name, email, "dry_run",
@@ -574,7 +638,7 @@ class HearingReminderService:
         hours_until = (h_date - now).total_seconds() / 3600
         if not (0 <= hours_until <= hrs2): return
 
-        subject, html_body, plain_body = build_email(case, "second")
+        subject, html_body, plain_body = build_email(case, "second", self._lawyer())
 
         if self.dry_run:
             append_reminder_log(case["id"], case["title"],
