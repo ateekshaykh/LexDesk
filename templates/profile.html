@@ -34,12 +34,12 @@
         <div class="form-group">
           <label class="form-label" for="name">Full Name</label>
           <input class="form-control-apple" type="text" id="name" name="name"
-                 value="{{ lawyer.name }}" required />
+                 value="{{ lawyer.name }}" autocomplete="name" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="phone">Phone Number</label>
           <input class="form-control-apple" type="tel" id="phone" name="phone"
-                 value="{{ lawyer.phone }}" required />
+                 value="{{ lawyer.phone }}" autocomplete="tel" required />
         </div>
       </div>
 
@@ -47,19 +47,21 @@
         <label class="form-label" for="specialization">Area of Specialization</label>
         <input class="form-control-apple" type="text" id="specialization" name="specialization"
                value="{{ lawyer.specialization or '' }}"
-               placeholder="e.g. Criminal Law, Civil Litigation" />
+               placeholder="e.g. Criminal Law, Civil Litigation" autocomplete="off" />
       </div>
 
       <!-- Read-only fields -->
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Email (cannot change)</label>
-          <input class="form-control-apple" type="email" value="{{ lawyer.email }}" disabled
+          <label class="form-label" for="email_readonly">Email (cannot change)</label>
+          <input class="form-control-apple" type="email" id="email_readonly" name="email_readonly"
+                 value="{{ lawyer.email }}" autocomplete="email" disabled
                  style="opacity:0.5;cursor:not-allowed;" />
         </div>
         <div class="form-group">
-          <label class="form-label">Bar Council No. (cannot change)</label>
-          <input class="form-control-apple" type="text" value="{{ lawyer.bar_number }}" disabled
+          <label class="form-label" for="bar_number_readonly">Bar Council No. (cannot change)</label>
+          <input class="form-control-apple" type="text" id="bar_number_readonly" name="bar_number_readonly"
+                 value="{{ lawyer.bar_number }}" autocomplete="off" disabled
                  style="opacity:0.5;cursor:not-allowed;" />
         </div>
       </div>
