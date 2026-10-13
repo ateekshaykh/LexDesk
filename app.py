@@ -35,7 +35,7 @@ from database import (
     load_config, save_config,
     hash_plaintext_passwords,
 )
-from reminder import run_reminders
+from reminder import run_reminders, run_all_reminders
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -92,9 +92,10 @@ _DUMMY_HASH = generate_password_hash("not-a-real-password")
 scheduler = BackgroundScheduler(daemon=True)
 
 def scheduled_reminder_run():
-    if load_config().get("reminders_enabled", True):
-        print(f"[Reminder] Scheduled run at {local_now().strftime('%H:%M:%S')}")
-        print(f"[Reminder] Result: {run_reminders(dry_run=False)}")
+    # Each lawyer is run with their own settings; one who paused theirs is skipped.
+    print(f"[Reminder] Scheduled run at {local_now().strftime('%H:%M:%S')}")
+    results = run_all_reminders()
+    print(f"[Reminder] Ran for {len(results)} lawyer(s): {results}")
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
 scheduler.start()
@@ -483,8 +484,8 @@ def delete_doc(doc_id):
 @app.route("/reminders")
 def reminders_dashboard():
     if login_required(): return redirect(url_for("login"))
-    cfg       = load_config()
     lid       = session["lawyer_id"]
+    cfg       = load_config(lid)     # this lawyer's own reminder settings
     reminders = load_reminders(lid)      # only this lawyer's own log entries
     cases     = load_cases_for_lawyer(lid)
 
@@ -519,7 +520,8 @@ def reminders_dashboard():
 def reminders_run_now():
     if login_required(): return redirect(url_for("login"))
     dry    = request.form.get("dry_run") == "1"
-    result = run_reminders(dry_run=dry)
+    # Only the signed-in lawyer's own cases are checked and emailed.
+    result = run_reminders(session["lawyer_id"], dry_run=dry)
     mode   = "Dry run" if dry else "Live run"
     flash(f"{mode} complete — Sent: {result['sent']}, "
           f"Skipped: {result['skipped']}, Failed: {result['failed']}", "success")
@@ -529,12 +531,23 @@ def reminders_run_now():
 @app.route("/reminders/config", methods=["POST"])
 def reminders_config_save():
     if login_required(): return redirect(url_for("login"))
-    cfg = load_config()
-    cfg["reminder_hours_before"] = int(request.form.get("reminder_hours_before", 24))
-    cfg["second_reminder_hours"] = int(request.form.get("second_reminder_hours", 0))
+    lid = session["lawyer_id"]
+    try:
+        first  = int(request.form.get("reminder_hours_before", 24))
+        second = int(request.form.get("second_reminder_hours", 0))
+    except ValueError:
+        first = second = -1
+    # Same limits the form enforces in the browser.
+    if not (1 <= first <= 168 and 0 <= second <= 24):
+        flash("Reminder hours must be 1–168 for the first reminder and 0–24 "
+              "for the second.", "error")
+        return redirect(url_for("reminders_dashboard"))
+    cfg = load_config(lid)
+    cfg["reminder_hours_before"] = first
+    cfg["second_reminder_hours"] = second
     cfg["reminders_enabled"]     = request.form.get("reminders_enabled") == "1"
     # Brevo credentials are set via environment variables — not saved via the form
-    save_config(cfg)
+    save_config(lid, cfg)
     flash("Reminder configuration saved.", "success")
     return redirect(url_for("reminders_dashboard"))
 
@@ -542,9 +555,10 @@ def reminders_config_save():
 @app.route("/reminders/toggle", methods=["POST"])
 def reminders_toggle():
     if login_required(): return redirect(url_for("login"))
-    cfg = load_config()
+    lid = session["lawyer_id"]
+    cfg = load_config(lid)
     cfg["reminders_enabled"] = not cfg.get("reminders_enabled", True)
-    save_config(cfg)
+    save_config(lid, cfg)
     flash(f"Reminder service {'enabled' if cfg['reminders_enabled'] else 'paused'}.",
           "success")
     return redirect(url_for("reminders_dashboard"))

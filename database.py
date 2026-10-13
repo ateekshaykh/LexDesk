@@ -71,7 +71,8 @@ def init_db():
       cases         — one row per case, linked to a lawyer by lawyer_id
       documents     — one row per uploaded file; file bytes stored in the DB
       reminder_log  — append-only log for every reminder action taken
-      app_config    — single-row key-value store for reminder service config
+      app_config    — legacy global reminder settings (read-only fallback)
+      lawyer_config — per-lawyer reminder settings
     """
     ddl = """
     CREATE TABLE IF NOT EXISTS lawyers (
@@ -148,9 +149,20 @@ def init_db():
         FROM cases c WHERE r.case_id = c.id AND r.lawyer_id IS NULL;
     CREATE INDEX IF NOT EXISTS idx_reminder_log_lawyer ON reminder_log (lawyer_id);
 
+    -- Legacy global settings. No longer written to; kept only so a lawyer who
+    -- has not saved settings of their own inherits what was configured before.
     CREATE TABLE IF NOT EXISTS app_config (
         key   TEXT PRIMARY KEY,
         value TEXT
+    );
+
+    -- Reminder settings are per lawyer: one lawyer cannot pause or retime
+    -- another lawyer's reminders.
+    CREATE TABLE IF NOT EXISTS lawyer_config (
+        lawyer_id TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        key       TEXT NOT NULL,
+        value     TEXT,
+        PRIMARY KEY (lawyer_id, key)
     );
     """
     # Startup only: retry for up to ~1 minute so a cold/newly-provisioned
@@ -680,9 +692,9 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
         conn.close()
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  APP CONFIG
+#  REMINDER CONFIG  (per lawyer)
 #  Brevo credentials come from environment variables — NOT stored in the DB.
-#  Only non-sensitive settings (timing, on/off) are stored in app_config.
+#  Only non-sensitive settings (timing, on/off) are stored, in lawyer_config.
 # ══════════════════════════════════════════════════════════════════════════════
 
 _CONFIG_DEFAULTS = {
@@ -690,37 +702,44 @@ _CONFIG_DEFAULTS = {
     "second_reminder_hours": "2",
     "reminders_enabled":     "true",
     "last_run":              "",
-    "total_sent":            "0",
 }
 
+# The settings a lawyer may inherit from the legacy global app_config table.
+# last_run is deliberately not one of them: it describes one lawyer's own runs.
+_INHERITED_KEYS = ("reminder_hours_before", "second_reminder_hours", "reminders_enabled")
 
-def load_config() -> dict:
+
+def load_config(lawyer_id: str) -> dict:
     """
-    Load reminder service config.
+    Load one lawyer's reminder settings.
+
+    Order of precedence: the lawyer's own saved settings, then the legacy
+    global values (from before settings were per lawyer), then the defaults.
 
     Brevo credentials are read ONLY from environment variables:
       BREVO_API_KEY      — your Brevo API key  (set in Render → Environment)
       BREVO_SENDER_EMAIL — verified sender email
       BREVO_SENDER_NAME  — display name (defaults to LexDesk Reminders)
-
-    Non-sensitive timing settings come from the app_config table.
     """
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT key, value FROM app_config")
-            db_cfg = {row["key"]: row["value"] for row in cur.fetchall()}
+            legacy = {row["key"]: row["value"] for row in cur.fetchall()
+                      if row["key"] in _INHERITED_KEYS}
+            cur.execute("SELECT key, value FROM lawyer_config WHERE lawyer_id = %s",
+                        (lawyer_id,))
+            own = {row["key"]: row["value"] for row in cur.fetchall()}
     finally:
         conn.close()
 
-    merged = {**_CONFIG_DEFAULTS, **db_cfg}
+    merged = {**_CONFIG_DEFAULTS, **legacy, **own}
 
     return {
         "reminder_hours_before": int(merged.get("reminder_hours_before", 24)),
         "second_reminder_hours": int(merged.get("second_reminder_hours", 2)),
         "reminders_enabled":     merged.get("reminders_enabled","true").lower() == "true",
         "last_run":              merged.get("last_run") or None,
-        "total_sent":            int(merged.get("total_sent", 0)),
 
         # Brevo — environment variables only, never stored in DB
         "brevo_api_key":      os.environ.get("BREVO_API_KEY",      ""),
@@ -729,9 +748,9 @@ def load_config() -> dict:
     }
 
 
-def save_config(cfg: dict):
+def save_config(lawyer_id: str, cfg: dict):
     """
-    Persist only non-sensitive config to app_config table.
+    Persist one lawyer's non-sensitive reminder settings.
     Brevo credentials are NEVER written to the database.
     """
     saveable = {
@@ -740,7 +759,6 @@ def save_config(cfg: dict):
         "reminders_enabled":
             "true" if cfg.get("reminders_enabled", True) else "false",
         "last_run":   cfg.get("last_run") or "",
-        "total_sent": str(cfg.get("total_sent", 0)),
     }
     conn = get_conn()
     try:
@@ -748,8 +766,10 @@ def save_config(cfg: dict):
             with conn.cursor() as cur:
                 for key, value in saveable.items():
                     cur.execute("""
-                        INSERT INTO app_config (key, value) VALUES (%s, %s)
-                        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-                    """, (key, value))
+                        INSERT INTO lawyer_config (lawyer_id, key, value)
+                        VALUES (%s, %s, %s)
+                        ON CONFLICT (lawyer_id, key)
+                        DO UPDATE SET value = EXCLUDED.value
+                    """, (lawyer_id, key, value))
     finally:
         conn.close()

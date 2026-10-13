@@ -29,7 +29,8 @@ from timeutil import now as local_now
 
 # ── Database layer — all data comes from PostgreSQL, not JSON files ───────────
 from database import (
-    load_all_cases,
+    load_lawyers,
+    load_cases_for_lawyer,
     set_reminder_sent,
     set_second_reminder_sent,
     append_reminder_log,
@@ -382,6 +383,10 @@ class HearingReminderService:
     Sends email reminders to clients via Brevo before their hearing.
     All data is read from and written to PostgreSQL via database.py.
 
+    A service instance belongs to ONE lawyer: it only reads that lawyer's cases
+    and uses that lawyer's settings, so running it can never email the clients
+    of anyone else.
+
     Conditions that must ALL be true before an email is sent:
       C1. Case status is "Active"
       C2. Hearing date is set
@@ -391,23 +396,26 @@ class HearingReminderService:
       C6. Reminder service is enabled in config
     """
 
-    def __init__(self, dry_run=False):
-        self.cfg     = load_config()
-        self.dry_run = dry_run
-        self.results = []
+    def __init__(self, lawyer_id, dry_run=False):
+        if not lawyer_id:
+            raise ValueError("lawyer_id is required: reminders always run for one lawyer")
+        self.lawyer_id = lawyer_id
+        self.cfg       = load_config(lawyer_id)
+        self.dry_run   = dry_run
+        self.results   = []
 
     def run(self):
         self.results = []
         now = local_now()
 
         self.cfg["last_run"] = now.strftime("%Y-%m-%d %H:%M:%S")
-        save_config(self.cfg)
+        save_config(self.lawyer_id, self.cfg)
 
         if not self.cfg.get("reminders_enabled", True):
             return {"sent": 0, "skipped": 0, "failed": 0,
                     "reason": "Reminder service is disabled."}
 
-        cases     = load_all_cases()   # all cases across all lawyers
+        cases     = load_cases_for_lawyer(self.lawyer_id)   # this lawyer's cases only
         hours_win = int(self.cfg["reminder_hours_before"])
         sent = skipped = failed = 0
 
@@ -422,9 +430,6 @@ class HearingReminderService:
         if hrs2 > 0:
             for case in cases:
                 self._check_and_send_second(case, now, hrs2)
-
-        self.cfg["total_sent"] = self.cfg.get("total_sent", 0) + sent
-        save_config(self.cfg)
 
         return {"sent": sent, "skipped": skipped, "failed": failed,
                 "total_cases": len(cases), "run_at": self.cfg["last_run"]}
@@ -541,6 +546,25 @@ class HearingReminderService:
 
 
 # ── Entry point — called by Flask routes and APScheduler ─────────────────────
-def run_reminders(dry_run=False):
-    svc = HearingReminderService(dry_run=dry_run)
+def run_reminders(lawyer_id, dry_run=False):
+    """Run the reminder check for ONE lawyer's cases, with their own settings."""
+    svc = HearingReminderService(lawyer_id, dry_run=dry_run)
     return svc.run()
+
+
+def run_all_reminders():
+    """
+    The hourly job: run every lawyer's reminders, each with that lawyer's own
+    settings (a lawyer who has paused theirs is skipped). One lawyer's failure
+    is logged and does not stop the others.
+    """
+    summary = {}
+    for lawyer in load_lawyers():
+        lid = lawyer["id"]
+        try:
+            if not load_config(lid).get("reminders_enabled", True):
+                continue
+            summary[lid] = run_reminders(lid, dry_run=False)
+        except Exception as e:
+            print(f"[Reminder] Run failed for lawyer {lid}: {e}", flush=True)
+    return summary
