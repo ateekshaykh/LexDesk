@@ -1,5 +1,6 @@
 flask>=3.0.0
 flask-wtf>=1.2.1
+flask-limiter>=3.5
 psycopg2-binary>=2.9.9
 apscheduler>=3.10.0
 requests>=2.31.0

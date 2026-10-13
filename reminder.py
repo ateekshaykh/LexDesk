@@ -23,8 +23,10 @@ service. Rules are fixed conditions, not learned behaviour.
 """
 
 import os
+import re
 import requests
 from datetime import datetime
+from html import escape as _esc
 from timeutil import now as local_now
 
 # ── Database layer — all data comes from PostgreSQL, not JSON files ───────────
@@ -34,12 +36,40 @@ from database import (
     set_reminder_sent,
     set_second_reminder_sent,
     append_reminder_log,
+    count_emails_sent_today,
     load_config,
     save_config,
 )
 
 # ── Brevo API endpoint ─────────────────────────────────────────────────────────
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+# Each lawyer may send at most this many reminder emails per day. Everyone
+# shares one verified sender, so this stops a single (possibly throwaway)
+# account from burning the sender's reputation or the Brevo quota.
+DAILY_EMAIL_LIMIT = int(os.environ.get("MAX_EMAILS_PER_LAWYER_PER_DAY", "50"))
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  INPUT SAFETY — case data is typed by lawyers (anyone can register), and ends
+#  up in emails sent from our verified sender, so it is never trusted.
+# ══════════════════════════════════════════════════════════════════════════════
+
+_EMAIL_RE = re.compile(
+    r"^[^@\s,;:<>()\[\]\\\"]+@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$"
+)
+
+def is_valid_email(addr):
+    """One plain address — no lists, display names, quotes or comments."""
+    addr = (addr or "").strip()
+    return 0 < len(addr) <= 254 and bool(_EMAIL_RE.match(addr))
+
+def _text(value, limit=200):
+    """A user-supplied value as one short line: control characters and line
+    breaks become spaces, and it is cut to `limit` characters."""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or ""))
+    return " ".join(cleaned.split())[:limit]
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  TIME HELPERS
@@ -85,25 +115,36 @@ def build_email(case, reminder_type="first"):
     Returns: (subject: str, html_body: str, plain_body: str)
     reminder_type: "first" | "second"
     """
-    time_display = format_time_display(case.get("hearing_time") or "")
-    hearing_dt   = case.get("hearing_date") or ""
+    time_display = _text(format_time_display(case.get("hearing_time") or ""), 20)
+    hearing_dt   = _text(case.get("hearing_date"), 20)
     if time_display:
         hearing_dt = f"{hearing_dt} at {time_display}"
 
-    court = case.get("court_name") or ""
+    court = _text(case.get("court_name"), 150)
     if case.get("court_number"):
-        court = f"{court}, Court No. {case['court_number']}"
+        court = f"{court}, Court No. {_text(case['court_number'], 30)}"
 
-    client_name = case.get("client_name") or ""
-    case_title  = case.get("title")       or ""
-    case_number = case.get("case_number") or ""
-    fir_number  = case.get("fir_number")  or ""
+    client_name = _text(case.get("client_name"), 100)
+    case_title  = _text(case.get("title"),       200)
+    case_number = _text(case.get("case_number"),  60)
+    fir_number  = _text(case.get("fir_number"),   60)
+
+    # Plain-text values above go into the subject and text body as they are.
+    # The HTML body gets an escaped copy so a title like "<a href=...>" is shown
+    # as text and can never become a link or markup in the recipient's inbox.
+    h_client_name = _esc(client_name)
+    h_case_title  = _esc(case_title)
+    h_case_number = _esc(case_number)
+    h_fir_number  = _esc(fir_number)
+    h_hearing_dt  = _esc(hearing_dt)
+    h_court       = _esc(court)
 
     # ── Subject ───────────────────────────────────────────────────────────────
     if reminder_type == "second":
         subject = f"URGENT: Your hearing is today — {case_title}"
     else:
         subject = f"Hearing Reminder: {case_title} — {hearing_dt}"
+    h_subject = _esc(subject)
 
     # ── Plain text fallback ───────────────────────────────────────────────────
     plain = f"Dear {client_name},\n\n"
@@ -135,7 +176,7 @@ def build_email(case, reminder_type="first"):
         <tr>
           <td style="padding:6px 0;font-size:14px;color:#6e6e73;width:130px;">Case</td>
           <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {case_title}
+            {h_case_title}
           </td>
         </tr>"""
     if case_number:
@@ -143,7 +184,7 @@ def build_email(case, reminder_type="first"):
         <tr>
           <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Case No.</td>
           <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {case_number}
+            {h_case_number}
           </td>
         </tr>"""
     if fir_number:
@@ -151,20 +192,20 @@ def build_email(case, reminder_type="first"):
         <tr>
           <td style="padding:6px 0;font-size:14px;color:#6e6e73;">FIR No.</td>
           <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {fir_number}
+            {h_fir_number}
           </td>
         </tr>"""
     case_rows += f"""
         <tr>
           <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Date &amp; Time</td>
           <td style="padding:6px 0;font-size:16px;color:#1d1d1f;font-weight:700;">
-            {hearing_dt}
+            {h_hearing_dt}
           </td>
         </tr>
         <tr>
           <td style="padding:6px 0;font-size:14px;color:#6e6e73;">Court</td>
           <td style="padding:6px 0;font-size:14px;color:#1d1d1f;font-weight:500;">
-            {court}
+            {h_court}
           </td>
         </tr>"""
 
@@ -173,7 +214,7 @@ def build_email(case, reminder_type="first"):
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-  <title>{subject}</title>
+  <title>{h_subject}</title>
 </head>
 <body style="margin:0;padding:0;background:#f5f5f7;
              font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
@@ -204,7 +245,7 @@ def build_email(case, reminder_type="first"):
         <tr>
           <td style="padding:28px 32px;">
             <p style="font-size:16px;color:#1d1d1f;margin:0 0 8px 0;">
-              Dear <strong>{client_name}</strong>,
+              Dear <strong>{h_client_name}</strong>,
             </p>
             <p style="font-size:14px;color:#6e6e73;margin:0 0 24px 0;line-height:1.6;">
               {"This is an <strong>urgent reminder</strong> that your court hearing is coming up very soon."
@@ -337,7 +378,7 @@ def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
                        "Add it in Render → Environment.",
             "raw":     {}
         }
-    if not to_email or "@" not in to_email:
+    if not is_valid_email(to_email):
         return {
             "success": False,
             "error":   f"Invalid or missing client email '{to_email}'. "
@@ -403,6 +444,14 @@ class HearingReminderService:
         self.cfg       = load_config(lawyer_id)
         self.dry_run   = dry_run
         self.results   = []
+        self._sent_today = None     # looked up the first time we are about to send
+
+    def _quota_left(self):
+        """How many more emails this lawyer may send today (DAILY_EMAIL_LIMIT)."""
+        if self._sent_today is None:
+            self._sent_today = count_emails_sent_today(
+                self.lawyer_id, local_now().strftime("%Y-%m-%d 00:00:00"))
+        return DAILY_EMAIL_LIMIT - self._sent_today
 
     def run(self):
         self.results = []
@@ -455,7 +504,7 @@ class HearingReminderService:
             return _skip("No hearing date", "Skipped: no hearing date set")
 
         # C3 — Valid client email required
-        if not email or "@" not in email:
+        if not is_valid_email(email):
             return _skip("No client email",
                          "Skipped: no valid client email address")
 
@@ -490,9 +539,14 @@ class HearingReminderService:
                     "reason": f"Dry run — {hours_until:.1f}h to hearing",
                     "email": email}
 
+        if self._quota_left() <= 0:
+            msg = f"Skipped: daily limit of {DAILY_EMAIL_LIMIT} reminder emails reached"
+            return _skip("Daily email limit reached", msg)
+
         result = send_email(email, name, subject, html_body, plain_body, self.cfg)
 
         if result["success"]:
+            self._sent_today += 1
             set_reminder_sent(cid)
             append_reminder_log(cid, title, name, email, "sent",
                                 f"Email sent via Brevo. {hours_until:.1f}h to hearing. "
@@ -511,7 +565,7 @@ class HearingReminderService:
         if case["status"] != "Active":            return
         if not case.get("hearing_date"):           return
         email = (case.get("client_email") or "").strip()
-        if not email or "@" not in email:          return
+        if not is_valid_email(email):              return
         if case.get("second_reminder_sent"):       return
 
         h_date = parse_hearing_datetime(case)
@@ -529,10 +583,18 @@ class HearingReminderService:
                                 f"Subject: {subject}")
             return
 
+        if self._quota_left() <= 0:
+            append_reminder_log(case["id"], case["title"],
+                                case.get("client_name",""), email, "skipped",
+                                f"Skipped 2nd email: daily limit of "
+                                f"{DAILY_EMAIL_LIMIT} reminder emails reached")
+            return
+
         result = send_email(email, case.get("client_name",""),
                             subject, html_body, plain_body, self.cfg)
 
         if result["success"]:
+            self._sent_today += 1
             set_second_reminder_sent(case["id"])
 
         append_reminder_log(

@@ -8,6 +8,8 @@ from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_wtf.csrf import CSRFProtect, CSRFError
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from timeutil import now as local_now
@@ -35,7 +37,7 @@ from database import (
     load_config, save_config,
     hash_plaintext_passwords,
 )
-from reminder import run_reminders, run_all_reminders
+from reminder import run_reminders, run_all_reminders, is_valid_email
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -60,7 +62,27 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["WTF_CSRF_TIME_LIMIT"] = None
 csrf = CSRFProtect(app)
 
-MIN_PASSWORD_LENGTH = 6
+# ── Rate limiting ─────────────────────────────────────────────────────────────
+# Counters live in memory, which is right for the single gunicorn worker we run
+# (they reset when the app restarts). With several workers or instances, point
+# RATELIMIT_STORAGE_URI at Redis so they share one count.
+limiter = Limiter(
+    get_remote_address,                    # the real client IP, via ProxyFix above
+    app=app,
+    storage_uri=os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
+    headers_enabled=True,                  # Retry-After / X-RateLimit-* on responses
+)
+
+def _login_failed(response):
+    # A wrong password re-renders the form (200); success redirects (302).
+    return response.status_code == 200
+
+def _login_account_key():
+    # Per account, whatever IP the guesses come from.
+    return "login-account:" + (request.form.get("email", "").strip().lower()
+                               or get_remote_address())
+
+MIN_PASSWORD_LENGTH = 8
 
 # ── Upload config ─────────────────────────────────────────────────────────────
 ALLOWED_EXTENSIONS = {"pdf","png","jpg","jpeg","gif","webp","doc","docx"}
@@ -107,6 +129,11 @@ def get_current_lawyer():
 
 def login_required():
     return "lawyer_id" not in session
+
+
+@app.context_processor
+def inject_password_rules():
+    return {"min_password_length": MIN_PASSWORD_LENGTH}
 
 
 @app.context_processor
@@ -161,6 +188,12 @@ def csrf_failed(e):
                        "Your session may have expired, or the page was open for too long. "
                        "Go back, refresh the page and try again.")
 
+@app.errorhandler(429)
+def too_many_requests(e):
+    return _error_page(429, "Too many attempts",
+                       "You've made too many attempts in a short time. "
+                       "Please wait a few minutes and try again.")
+
 @app.errorhandler(413)
 def file_too_large(e):
     return _error_page(413, "File too large",
@@ -180,6 +213,7 @@ def index():
 
 
 @app.route("/register", methods=["GET","POST"])
+@limiter.limit("5 per hour; 20 per day", methods=["POST"])   # per IP: stop mass sign-ups
 def register():
     if "lawyer_id" in session:
         return redirect(url_for("dashboard"))
@@ -224,6 +258,10 @@ def register():
 
 
 @app.route("/login", methods=["GET","POST"])
+@limiter.limit("10 per minute", methods=["POST"])                    # per IP, any attempt
+@limiter.limit("30 per hour", methods=["POST"], deduct_when=_login_failed)   # per IP, failures
+@limiter.limit("10 per 15 minutes", methods=["POST"],                # per account, failures
+               key_func=_login_account_key, deduct_when=_login_failed)
 def login():
     if "lawyer_id" in session:
         return redirect(url_for("dashboard"))
@@ -284,6 +322,17 @@ def dashboard():
 #  CASE ROUTES
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _client_email_ok(value):
+    """The client email is optional, but if given it must be one plain address —
+    reminders are sent to it from our verified sender."""
+    value = (value or "").strip()
+    if value and not is_valid_email(value):
+        flash("Enter a valid client email address (one address, like "
+              "name@example.com), or leave it blank.", "error")
+        return False
+    return True
+
+
 @app.route("/cases/add", methods=["GET","POST"])
 def add_case():
     if login_required(): return redirect(url_for("login"))
@@ -296,6 +345,9 @@ def add_case():
         if not all([title, client_name, client_phone, court_name]):
             flash("Case title, client name, phone, and court name are required.", "error")
             return render_template("case_form.html", action="Add", case={})
+        if not _client_email_ok(request.form.get("client_email", "")):
+            return render_template("case_form.html", action="Add",
+                                   case=request.form.to_dict())
 
         new_case = {
             "id":                    str(uuid.uuid4())[:8],
@@ -369,6 +421,9 @@ def edit_case(case_id):
             "remarks":           request.form.get("remarks","").strip(),
             "updated_at":        local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
+        if not _client_email_ok(updated["client_email"]):
+            return render_template("case_form.html", action="Edit",
+                                   case={**case, **updated})
         if not update_case(updated, lid):
             flash("Case not found.", "error")
             return redirect(url_for("dashboard"))

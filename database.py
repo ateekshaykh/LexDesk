@@ -691,6 +691,20 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
     finally:
         conn.close()
 
+def count_emails_sent_today(lawyer_id: str, since: str) -> int:
+    """How many reminder emails this lawyer has sent since `since`
+    ("YYYY-MM-DD HH:MM:SS", the log's own timestamp format)."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COUNT(*) AS n FROM reminder_log
+                WHERE lawyer_id = %s AND status = 'sent' AND timestamp >= %s
+            """, (lawyer_id, since))
+            return int(cur.fetchone()["n"])
+    finally:
+        conn.close()
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  REMINDER CONFIG  (per lawyer)
 #  Brevo credentials come from environment variables — NOT stored in the DB.
