@@ -165,6 +165,17 @@ def init_db():
         PRIMARY KEY (lawyer_id, key)
     );
 
+    -- "Forgot password" links. Only a hash of each token is stored, so a copy
+    -- of the database can't be used to reset anyone's password.
+    CREATE TABLE IF NOT EXISTS password_resets (
+        token_hash TEXT PRIMARY KEY,
+        lawyer_id  TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at    TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_password_resets_lawyer ON password_resets (lawyer_id);
+
     -- One row per background job, so the in-app scheduler and the external
     -- hourly trigger never run the same job at the same time or twice an hour.
     CREATE TABLE IF NOT EXISTS job_lock (
@@ -698,6 +709,80 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
                 ))
     finally:
         conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  PASSWORD RESET TOKENS
+# ══════════════════════════════════════════════════════════════════════════════
+
+def create_password_reset(lawyer_id: str, token_hash: str, valid_minutes: int):
+    """Store a new reset token for this lawyer. Any link they had before stops
+    working, so only the newest email is ever valid."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE password_resets SET used_at = now()
+                     WHERE lawyer_id = %s AND used_at IS NULL
+                """, (lawyer_id,))
+                cur.execute("""
+                    INSERT INTO password_resets (token_hash, lawyer_id, expires_at)
+                    VALUES (%s, %s, now() + make_interval(mins => %s))
+                """, (token_hash, lawyer_id, valid_minutes))
+                # Housekeeping: forget tokens that expired more than a day ago.
+                cur.execute("""
+                    DELETE FROM password_resets
+                     WHERE expires_at < now() - interval '1 day'
+                """)
+    finally:
+        conn.close()
+
+
+def count_recent_password_resets(lawyer_id: str, minutes: int) -> int:
+    """How many reset emails were requested for this account recently."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COUNT(*) AS n FROM password_resets
+                 WHERE lawyer_id = %s AND created_at > now() - make_interval(mins => %s)
+            """, (lawyer_id, minutes))
+            return int(cur.fetchone()["n"])
+    finally:
+        conn.close()
+
+
+def find_valid_password_reset(token_hash: str):
+    """The reset row if the token exists, is unused and has not expired."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT lawyer_id FROM password_resets
+                 WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+            """, (token_hash,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def consume_password_reset(token_hash: str):
+    """Use a token up. Returns the lawyer's id, or None if it was already used,
+    expired or unknown. One atomic statement, so a link works exactly once."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE password_resets SET used_at = now()
+                     WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+                    RETURNING lawyer_id
+                """, (token_hash,))
+                row = cur.fetchone()
+                return row["lawyer_id"] if row else None
+    finally:
+        conn.close()
+
 
 def acquire_job_lock(name: str, hold_seconds: int, min_gap_seconds: int) -> bool:
     """

@@ -1,11 +1,13 @@
 import os
 import hmac
+import hashlib
+import secrets
 import threading
 import uuid
 import io
 from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
-                   url_for, session, flash, send_file, jsonify, abort)
+                   url_for, session, flash, send_file, jsonify, abort, make_response)
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -26,6 +28,8 @@ from database import (
     # lawyers
     load_lawyers, save_lawyer, find_lawyer_by_email, find_lawyer_by_id,
     update_lawyer, update_lawyer_password, revoke_sessions,
+    create_password_reset, count_recent_password_resets,
+    find_valid_password_reset, consume_password_reset,
     # cases
     load_cases_for_lawyer, load_all_cases, get_case_by_id,
     insert_case, update_case, delete_case as db_delete_case,
@@ -40,6 +44,8 @@ from database import (
     hash_plaintext_passwords,
 )
 from reminder import run_reminders, run_scheduled_reminders, is_valid_email
+from account_emails import (build_password_reset_email, build_password_changed_email,
+                            send_account_email)
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -395,6 +401,131 @@ def login():
         flash("We couldn't sign you in with that email and password. Please check them and try again.", "error")
 
     return render_template("login.html")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  FORGOT / RESET PASSWORD
+#  Emailed link, valid for RESET_LINK_MINUTES and usable once. The reply to the
+#  "forgot" form is always the same, whether or not the email has an account, so
+#  it can't be used to find out who is registered; the lookup and the email are
+#  done in the background so the response time doesn't give it away either.
+# ══════════════════════════════════════════════════════════════════════════════
+
+RESET_LINK_MINUTES = 30
+RESET_MAX_PER_HOUR = 3          # reset emails per account per hour
+
+def _hash_token(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+def _public_base_url():
+    """The address to put in emailed links. Taken from configuration, not from
+    the request, so a forged Host header can't point a reset link at another site."""
+    base = (os.environ.get("APP_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL")
+            or request.url_root)
+    return base.rstrip("/")
+
+def _forgot_email_key():
+    # Counts requests per address typed, whether or not it has an account.
+    return "forgot:" + request.form.get("email", "").strip().lower()
+
+def _send_reset_link(email, base_url):
+    """Background job: if the email has an account, create a token and mail the link."""
+    try:
+        lawyer = find_lawyer_by_email(email)
+        if not lawyer:
+            return
+        if count_recent_password_resets(lawyer["id"], 60) >= RESET_MAX_PER_HOUR:
+            print("[Password reset] hourly limit reached for an account; no email sent.",
+                  flush=True)
+            return
+        token = secrets.token_urlsafe(32)
+        create_password_reset(lawyer["id"], _hash_token(token), RESET_LINK_MINUTES)
+        link = f"{base_url}/reset-password/{token}"
+        result = send_account_email(
+            lawyer, *build_password_reset_email(lawyer["name"], link, RESET_LINK_MINUTES))
+        if not result.get("success"):
+            print(f"[Password reset] email not sent: {result.get('error', 'unknown error')}",
+                  flush=True)
+    except Exception as e:                        # never let this surface to the visitor
+        print(f"[Password reset] failed: {e}", flush=True)
+
+def _send_password_changed_notice(lawyer_id, base_url):
+    try:
+        lawyer = find_lawyer_by_id(lawyer_id)
+        if not lawyer:
+            return
+        when = local_now().strftime("%d %b %Y, %H:%M")
+        send_account_email(lawyer, *build_password_changed_email(
+            lawyer["name"], f"{base_url}/forgot-password", when))
+    except Exception as e:
+        print(f"[Password reset] could not send the 'password changed' notice: {e}",
+              flush=True)
+
+def _no_store(response):
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per hour; 20 per day", methods=["POST"])                  # per IP
+@limiter.limit("3 per hour", methods=["POST"], key_func=_forgot_email_key)  # per address
+def forgot_password():
+    if "lawyer_id" in session:
+        return redirect(url_for("dashboard"))
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        if not email:
+            flash("Enter the email address you signed up with.", "error")
+            return render_template("forgot_password.html")
+        threading.Thread(target=_send_reset_link, args=(email, _public_base_url()),
+                         name="password-reset", daemon=True).start()
+        flash("If there's a LexDesk account for that email, we've sent a link to reset "
+              f"the password. It works for {RESET_LINK_MINUTES} minutes. "
+              "Check your spam folder if it doesn't arrive.", "success")
+        return redirect(url_for("login"))
+    return render_template("forgot_password.html")
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+@limiter.limit("20 per hour", methods=["POST"])
+def reset_password(token):
+    if "lawyer_id" in session:
+        flash("You're already signed in. You can change your password here.", "success")
+        return redirect(url_for("profile") + "#change-password")
+
+    token_hash = _hash_token(token) if len(token) <= 100 else None
+    if not token_hash or not find_valid_password_reset(token_hash):
+        flash("That reset link has expired or was already used. "
+              "Enter your email to get a new one.", "error")
+        return redirect(url_for("forgot_password"))
+
+    if request.method == "POST":
+        new     = request.form.get("new_password", "").strip()
+        confirm = request.form.get("confirm_password", "").strip()
+        problem = None
+        if len(new) < MIN_PASSWORD_LENGTH:
+            problem = f"Please choose a password with at least {MIN_PASSWORD_LENGTH} characters."
+        elif new != confirm:
+            problem = "The two passwords don't match. Please type them again."
+        if problem:
+            flash(problem, "error")
+            return _no_store(make_response(render_template("reset_password.html", token=token)))
+
+        lawyer_id = consume_password_reset(token_hash)      # works exactly once
+        if not lawyer_id:
+            flash("That reset link has expired or was already used. "
+                  "Enter your email to get a new one.", "error")
+            return redirect(url_for("forgot_password"))
+        # Raising the session version signs the account out everywhere.
+        update_lawyer_password(lawyer_id, generate_password_hash(new))
+        threading.Thread(target=_send_password_changed_notice,
+                         args=(lawyer_id, _public_base_url()),
+                         name="password-changed-notice", daemon=True).start()
+        session.clear()
+        flash("Your password has been changed. Sign in with the new one.", "success")
+        return redirect(url_for("login"))
+
+    return _no_store(make_response(render_template("reset_password.html", token=token)))
 
 
 @app.route("/logout", methods=["POST"])

@@ -174,6 +174,7 @@ happens, re-enable it from the Actions tab.
 | `BREVO_SENDER_EMAIL` | Verified sender in Brevo | Yes |
 | `BREVO_SENDER_NAME` | Any display name | No (defaults to "LexDesk Reminders") |
 | `APP_TIMEZONE` | IANA name such as `Asia/Kolkata` or `Europe/London` | No (defaults to `Asia/Kolkata`) |
+| `APP_BASE_URL` | The app's public address, e.g. `https://lexdesk-s71e.onrender.com`. Used for links in emails such as password reset | No on Render (it provides `RENDER_EXTERNAL_URL` itself); set it if you add a custom domain |
 | `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |
 
 ---

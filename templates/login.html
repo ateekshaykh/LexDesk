@@ -42,6 +42,9 @@
         <label class="form-label" for="password">Password</label>
         <input class="form-control-apple" type="password" id="password" name="password"
                placeholder="Your password" autocomplete="current-password" required />
+        <p class="field-hint" style="text-align:right;margin-top:6px;">
+          <a href="{{ url_for('forgot_password') }}" class="link-apple">Forgot password?</a>
+        </p>
       </div>
 
       <button type="submit" class="btn-apple btn-primary-apple mt-2">
