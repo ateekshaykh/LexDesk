@@ -175,6 +175,9 @@ happens, re-enable it from the Actions tab.
 | `BREVO_SENDER_NAME` | Any display name | No (defaults to "LexDesk Reminders") |
 | `APP_TIMEZONE` | IANA name such as `Asia/Kolkata` or `Europe/London` | No (defaults to `Asia/Kolkata`) |
 | `APP_BASE_URL` | The app's public address, e.g. `https://lexdesk-s71e.onrender.com`. Used for links in emails such as password reset | No on Render (it provides `RENDER_EXTERNAL_URL` itself); set it if you add a custom domain |
+| `LEGAL_OPERATOR_NAME` | Name of the person or firm that runs LexDesk. Shown on the Privacy Policy and Terms pages once set | No (pages say just LexDesk until then) |
+| `LEGAL_CONTACT_EMAIL` | Address for privacy questions and requests. The Contact section only appears once this is set | Recommended before sharing the site widely |
+| `LEGAL_JURISDICTION` | City whose courts the Terms name, e.g. `Mumbai`. The Governing law section only appears once this is set | No |
 | `MAX_STORAGE_MB_PER_LAWYER` | Uploaded-file allowance per lawyer, in MB | No (defaults to 100) |
 | `MAX_STORAGE_MB_TOTAL` | Budget for all uploaded files together, in MB. Files are stored in the database, so keep this comfortably below your database plan's size limit (Neon free is 512 MB) | No (defaults to 350) |
 | `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |

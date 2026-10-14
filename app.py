@@ -47,7 +47,8 @@ from database import (
     load_config, save_config,
     hash_plaintext_passwords,
 )
-from reminder import run_reminders, run_scheduled_reminders, is_valid_email
+from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
+                      DAILY_EMAIL_LIMIT)
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email)
 
@@ -362,6 +363,35 @@ def internal_run_reminders():
     return jsonify(status="started"), 202
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+#  PRIVACY POLICY & TERMS OF USE (public pages)
+#  The operator's name, contact email and courts are not known to the code, so they
+#  come from the environment: LEGAL_OPERATOR_NAME, LEGAL_CONTACT_EMAIL,
+#  LEGAL_JURISDICTION. Change LEGAL_LAST_UPDATED whenever the wording changes.
+# ══════════════════════════════════════════════════════════════════════════════
+
+LEGAL_LAST_UPDATED = "14 October 2026"
+
+def _legal_context():
+    return {
+        "updated":       LEGAL_LAST_UPDATED,
+        "operator_name": os.environ.get("LEGAL_OPERATOR_NAME", "").strip(),
+        "contact_email": os.environ.get("LEGAL_CONTACT_EMAIL", "").strip(),
+        "jurisdiction":  os.environ.get("LEGAL_JURISDICTION", "").strip(),
+        # the real limits, so the Terms never drift from what the app enforces
+        "storage_mb":    round(STORAGE_PER_LAWYER / (1024 * 1024)),
+        "email_limit":   DAILY_EMAIL_LIMIT,
+    }
+
+@app.route("/privacy")
+def privacy():
+    return render_template("privacy.html", **_legal_context())
+
+@app.route("/terms")
+def terms():
+    return render_template("terms.html", **_legal_context())
+
+
 @app.route("/")
 def index():
     if "lawyer_id" in session:
@@ -384,18 +414,28 @@ def register():
         password       = request.form.get("password",        "").strip()
         confirm        = request.form.get("confirm_password","").strip()
 
+        # On any problem, show the form again with what they typed (never the passwords).
+        def again():
+            return render_template("register.html", form=request.form)
+
         if not all([name, email, phone, bar_number, password]):
             flash("Please fill in your name, email, phone number, Bar Council number and password.", "error")
-            return render_template("register.html")
+            return again()
+        if not is_valid_email(email):
+            flash("Please enter a valid email address, like name@example.com.", "error")
+            return again()
         if password != confirm:
             flash("The two passwords don't match. Please type them again.", "error")
-            return render_template("register.html")
+            return again()
         if len(password) < MIN_PASSWORD_LENGTH:
             flash(f"Please choose a password with at least {MIN_PASSWORD_LENGTH} characters.", "error")
-            return render_template("register.html")
+            return again()
+        if not request.form.get("accept_terms"):
+            flash("Please tick the box to agree to the Terms of Use and Privacy Policy.", "error")
+            return again()
         if find_lawyer_by_email(email):
             flash("There's already an account with this email. Try signing in instead.", "error")
-            return render_template("register.html")
+            return again()
 
         new_lawyer = {
             "id":             str(uuid.uuid4())[:8],

@@ -1,0 +1,124 @@
+{% extends "legal.html" %}
+{% block title %}Terms of Use — LexDesk{% endblock %}
+{% block legal_eyebrow %}The ground rules{% endblock %}
+{% block legal_title %}Terms of Use{% endblock %}
+
+{% block legal_body %}
+<p class="legal-lead">
+  These terms are the agreement between you and LexDesk. By creating an account or using
+  LexDesk you accept them, together with our <a href="{{ url_for('privacy') }}">Privacy Policy</a>.
+  If you don't agree, please don't use the service.
+</p>
+
+<aside class="legal-glance" aria-label="Summary">
+  <h2>In short</h2>
+  <ul>
+    <li>LexDesk helps you keep track of cases and remind clients. It is a tool, not legal advice.</li>
+    <li>Reminders can fail or arrive late. You stay responsible for knowing your hearing dates.</li>
+    <li>Your data is yours, and you are responsible for having the right to hold and email it.</li>
+    <li>It is a free service, provided as it is. Please keep your own copies of important documents.</li>
+  </ul>
+</aside>
+
+<h2 id="who">Who can use LexDesk</h2>
+<p>
+  LexDesk is for practising lawyers and the staff who work with them. You must be at least 18, give accurate
+  details when you register (including your name, email address and Bar Council number), and keep them up to date.
+  {% if operator_name %}LexDesk is operated by <strong>{{ operator_name }}</strong>.{% endif %}
+</p>
+
+<h2 id="service">The service</h2>
+<p>
+  LexDesk lets you record cases and hearing dates, store documents against a case, and email clients a reminder
+  before each hearing. We provide it free of charge and may improve, change, limit or discontinue any part of it.
+</p>
+
+<h2 id="advice">Not legal advice, and not a replacement for your diary</h2>
+<p>
+  LexDesk does not give legal advice and does not check dates against any court's records. Reminders are
+  an aid only. An email can be delayed, filtered as spam, sent to a wrong address, or not sent at all, and the
+  service itself can be unavailable. <strong>You remain responsible for knowing your hearing dates, confirming
+  them with the court, and attending.</strong> Please keep your own diary as well.
+</p>
+
+<h2 id="account">Your account</h2>
+<ul>
+  <li>Verify your email address. Until you do, reminder emails to your clients stay off.</li>
+  <li>Keep your password private and choose one that is hard to guess. One account is for one person.</li>
+  <li>You are responsible for what happens under your account. Tell us promptly if you think it has been misused.</li>
+</ul>
+
+<h2 id="data">Your data and your clients' data</h2>
+<p>
+  You keep all rights in what you enter and upload. You are responsible for it: you confirm that you are entitled
+  to store it, to use it in LexDesk, and to email your clients about their matters, and that you will meet
+  your professional duties of confidentiality. Don't enter or upload anything unlawful. You give us a limited
+  permission to store, process and send your data only as needed to run the service for you, as described in
+  our <a href="{{ url_for('privacy') }}">Privacy Policy</a>.
+</p>
+
+<h2 id="use">Acceptable use</h2>
+<p>You agree not to:</p>
+<ul>
+  <li>use LexDesk for anything unlawful, or to harass, mislead or defraud anyone;</li>
+  <li>send reminder emails to people who are not your clients, or use the service to send spam;</li>
+  <li>pretend to be someone else, or give a false name, email address or Bar Council number;</li>
+  <li>try to get into other people's accounts or data, probe or attack the service, or overload it;</li>
+  <li>get around the limits described below, or use automated tools to scrape or flood the service.</li>
+</ul>
+
+<h2 id="limits">Limits</h2>
+<p>
+  To keep a free service running for everyone, we set limits, which may change: files can be up to 10&nbsp;MB each;
+  each account can store up to {{ storage_mb }}&nbsp;MB of files; each account can send up to {{ email_limit }}
+  reminder emails a day; and repeated sign-in or sign-up attempts are slowed down.
+</p>
+
+<h2 id="available">Availability and backups</h2>
+<p>
+  LexDesk runs on free hosting, so it can be slow, pause when idle, or go down, and we do not promise any uptime.
+  We take reasonable care of your data, but data can still be lost. <strong>Keep your own copies of important
+  documents.</strong>
+</p>
+
+<h2 id="end">Suspension and ending</h2>
+<p>
+  You can stop using LexDesk at any time, and can ask us to delete your account and data. We may suspend or end
+  an account that breaks these terms, is being abused, or where the law requires it, and we will give notice
+  where it is reasonable to do so.
+</p>
+
+<h2 id="ip">Ownership of LexDesk</h2>
+<p>
+  The LexDesk software, design and name belong to us or our licensors. These terms give you the right to use the
+  service, not to copy it or take any ownership of it.
+</p>
+
+<h2 id="liability">Our responsibility</h2>
+<p>
+  LexDesk is provided “as is” and “as available”, without promises that it will be error-free, always available,
+  or that reminders will be delivered. To the fullest extent the law allows, we are not liable for indirect or
+  consequential loss, or for a missed or mistaken hearing, lost data, or lost business, arising from your use of
+  LexDesk. Nothing in these terms limits any liability that the law does not allow us to limit.
+</p>
+
+<h2 id="changes">Changes to these terms</h2>
+<p>
+  We may update these terms. The date at the top shows when they last changed. If a change is significant we will
+  tell you, for example by email or a notice in the app. If you keep using LexDesk after a change takes effect,
+  you accept the new terms.
+</p>
+
+{% if jurisdiction %}
+<h2 id="law">Governing law</h2>
+<p>
+  These terms are governed by the laws of India, and the courts in {{ jurisdiction }} have jurisdiction over any
+  dispute about them, unless the law gives you the right to go elsewhere.
+</p>
+{% endif %}
+
+{% if contact_email %}
+<h2 id="contact">Contact us</h2>
+<p>For questions about these terms, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+{% endif %}
+{% endblock %}

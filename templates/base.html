@@ -136,6 +136,10 @@
       <span class="site-footer-copy">
         © {{ nav_date_iso[:4] }} LexDesk<span class="site-footer-tag"> · Case management for practising lawyers</span>
       </span>
+      <span class="site-footer-legal">
+        <a href="{{ url_for('privacy') }}">Privacy</a>
+        <a href="{{ url_for('terms') }}">Terms</a>
+      </span>
       <button type="button" class="site-footer-link" id="howto-open"
               aria-haspopup="dialog" aria-controls="howto-modal">
         <i class="fa-solid fa-circle-question" aria-hidden="true"></i> How to use

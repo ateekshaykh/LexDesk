@@ -29,18 +29,19 @@
     <form method="POST" action="{{ url_for('register') }}" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
+      {% set f = form or {} %}
       <!-- Row 1 -->
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="name">Full Name <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="text" id="name" name="name"
-                 placeholder="Adv. Riya Sharma" autocomplete="name" required />
+                 placeholder="Adv. Riya Sharma" autocomplete="name" value="{{ f.get('name', '') }}" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="email">Email Address <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="email" id="email" name="email"
                  placeholder="riya@lawfirm.in" autocomplete="username" inputmode="email"
-                 autocapitalize="none" spellcheck="false" required />
+                 autocapitalize="none" spellcheck="false" value="{{ f.get('email', '') }}" required />
         </div>
       </div>
 
@@ -49,12 +50,12 @@
         <div class="form-group">
           <label class="form-label" for="phone">Phone Number <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="tel" id="phone" name="phone"
-                 placeholder="+91 98765 43210" autocomplete="tel" required />
+                 placeholder="+91 98765 43210" autocomplete="tel" value="{{ f.get('phone', '') }}" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="bar_number">Bar Council Number <span style="color:var(--danger)">*</span></label>
           <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
-                 placeholder="MH/1234/2015" autocomplete="off" required />
+                 placeholder="MH/1234/2015" autocomplete="off" value="{{ f.get('bar_number', '') }}" required />
         </div>
       </div>
 
@@ -62,7 +63,8 @@
       <div class="form-group">
         <label class="form-label" for="specialization">Area of Specialization</label>
         <input class="form-control-apple" type="text" id="specialization" name="specialization"
-               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" autocomplete="off" />
+               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" autocomplete="off"
+               value="{{ f.get('specialization', '') }}" />
       </div>
 
       <!-- Passwords -->
@@ -79,6 +81,15 @@
                  placeholder="Repeat password" minlength="{{ min_password_length }}"
                  autocomplete="new-password" required />
         </div>
+      </div>
+
+      <div class="terms-check">
+        <label for="accept_terms">
+          <input type="checkbox" id="accept_terms" name="accept_terms" value="1" required />
+          <span>I agree to the
+            <a href="{{ url_for('terms') }}" target="_blank" rel="noopener">Terms of Use</a> and
+            <a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+        </label>
       </div>
 
       <button type="submit" class="btn-apple btn-primary-apple mt-2">

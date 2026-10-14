@@ -1,0 +1,155 @@
+{% extends "legal.html" %}
+{% block title %}Privacy Policy — LexDesk{% endblock %}
+{% block legal_eyebrow %}Your privacy{% endblock %}
+{% block legal_title %}Privacy Policy{% endblock %}
+
+{% block legal_body %}
+<p class="legal-lead">
+  This page explains what information LexDesk collects, why, who it is shared with,
+  and the choices you have. We have tried to keep it short and plain.
+</p>
+
+<aside class="legal-glance" aria-label="Summary">
+  <h2>In short</h2>
+  <ul>
+    <li>We keep the details you and your clients' cases need to run the service: nothing more.</li>
+    <li>We never sell your information or your clients' information, and we show no advertising.</li>
+    <li>We use a few service providers to host the app, store data and send email. They are listed below.</li>
+    <li>You can delete your cases and documents yourself, and ask us to delete your whole account.</li>
+  </ul>
+</aside>
+
+<h2 id="who">Who we are</h2>
+<p>
+  LexDesk (“we”, “us”) is a case-management service for practising lawyers: it keeps
+  cases, court dates and documents in one place, and emails clients before hearings.
+  {% if operator_name %}LexDesk is operated by <strong>{{ operator_name }}</strong>.{% endif %}
+  {% if contact_email %}Contact details are at the end of this page.{% endif %}
+</p>
+
+<h2 id="collect">What we collect</h2>
+<h3>Your account</h3>
+<p>
+  Your name, email address, phone number, Bar Council number and (if you give it) your area
+  of specialization. Your password is never stored as typed: we keep only a salted hash of it.
+  We also record when you registered, when you agreed to our terms, and whether you have
+  verified your email address.
+</p>
+<h3>Your cases and documents</h3>
+<p>
+  Everything you choose to enter about a case: the title, case and FIR numbers, court and
+  court number, hearing dates and times, status and stage, your remarks, and your client's
+  name, phone number, email address, address and the fees charged. Files you upload
+  (such as PDFs, images and Word documents) are stored too.
+</p>
+<h3>Reminder records</h3>
+<p>
+  When a reminder email is sent, skipped or fails, we keep a log entry: the case title, client
+  name and email, the outcome and the time. You can see your own log on the Reminders page.
+</p>
+<h3>Technical information</h3>
+<p>
+  Your IP address and browser details reach our servers whenever you use the site. We use IP
+  addresses to limit repeated sign-in attempts and other abuse; those counters are kept in
+  memory and are not stored in our database. Our hosting provider may also keep ordinary
+  request logs.
+</p>
+
+<h2 id="clients">Your clients' information</h2>
+<p>
+  The information you enter about your clients is yours. For that information, <strong>you</strong>
+  decide what to collect and why, and we act on your behalf: we store it, show it to you, and
+  email reminders when you ask us to. We do not use it for our own purposes, we do not read your
+  documents, and we do not share it except with the service providers listed below. You are responsible
+  for having the right to hold and use your clients' details and to email them, and for your
+  professional duties of confidentiality. See also our <a href="{{ url_for('terms') }}">Terms of Use</a>.
+</p>
+
+<h2 id="use">How we use information</h2>
+<ul>
+  <li>To run LexDesk: sign you in, store and show your cases and documents.</li>
+  <li>To send the hearing reminders you switch on, to the client email addresses you enter.</li>
+  <li>To email you about your account: verifying your email address, resetting your password, and telling you when your password changes.</li>
+  <li>To keep the service safe and fair: limiting repeated attempts, and capping storage and email volume.</li>
+  <li>To meet legal obligations, or to respond to a valid legal request.</li>
+</ul>
+<p>We do not build advertising profiles, run analytics, or use your information to train anything.</p>
+
+<h2 id="emails">Emails we send</h2>
+<p>
+  A reminder email to your client includes the case title, the client's name, the hearing date,
+  time and court, and <strong>your</strong> name, Bar Council number, phone number and email address, so that
+  the client knows who it is from. Account emails (verification, password reset, password changed)
+  go to your own address.
+</p>
+
+<h2 id="share">Who we share information with</h2>
+<p>We use these providers to run LexDesk. They handle data only to provide their service to us:</p>
+<ul>
+  <li><strong>Render</strong>: hosts the application.</li>
+  <li><strong>Neon</strong>: the database where all the information above, including uploaded files, is stored.</li>
+  <li><strong>Brevo</strong>: delivers the emails described under “Emails we send”.</li>
+  <li><strong>GitHub</strong>: holds our code and runs a scheduled timer that wakes the app each hour. It does not receive personal data.</li>
+  <li><strong>Google Fonts and Cloudflare (cdnjs)</strong>: your browser loads fonts and icons directly from them, so they can see your IP address and browser details when a page loads.</li>
+</ul>
+<p>
+  We do not sell or rent personal information. We may disclose information if the law requires it,
+  or to protect the rights and safety of our users and the service.
+</p>
+
+<h2 id="transfers">Where information is processed</h2>
+<p>
+  Our providers may process and store data on servers outside India. By using LexDesk you accept
+  that your information, and the client information you enter, may be handled there.
+</p>
+
+<h2 id="cookies">Cookies and similar technology</h2>
+<p>
+  We set one cookie, a secure session cookie that keeps you signed in and protects forms from forgery.
+  It is essential to the service and is removed when you sign out or it expires. Your browser also
+  remembers your light or dark theme choice on your own device. We use no advertising or analytics cookies.
+</p>
+
+<h2 id="keep">How long we keep information</h2>
+<ul>
+  <li>Account, case and document information stays until you delete it or ask us to delete your account.</li>
+  <li>Deleting a case also deletes its documents and its reminder records.</li>
+  <li>Password-reset and email-verification links are stored only as one-way hashes and are cleared soon after they expire.</li>
+  <li>Our database provider may keep short-term backups, and our hosting provider may keep technical logs, for a limited time under their own policies.</li>
+</ul>
+
+<h2 id="security">Keeping it safe</h2>
+<p>
+  We take reasonable steps to protect information: connections are encrypted (HTTPS), passwords are
+  stored only as salted hashes, each lawyer can see only their own cases and documents, and repeated
+  sign-in attempts are limited. No system is completely secure, so please use a strong, unique password
+  and tell us straight away if you think your account has been misused.
+</p>
+
+<h2 id="rights">Your choices and rights</h2>
+<ul>
+  <li><strong>See and correct:</strong> you can edit your name, phone number and specialization on your Profile page, and edit or delete any case. To change your email address or Bar Council number, contact us.</li>
+  <li><strong>Delete:</strong> you can delete cases and documents yourself. To delete your whole account and everything in it, contact us.</li>
+  <li><strong>Reminders:</strong> you can pause reminders at any time on the Reminders page.</li>
+  <li><strong>Questions and complaints:</strong> contact us and we will respond within a reasonable time.</li>
+</ul>
+<p>
+  If Indian data protection law applies to you, you may have rights to access, correct and erase your
+  personal data and to have grievances addressed. We will help you use them. If your client asks about the
+  information you hold on them, that request is best directed to you, as you decide how it is used.
+</p>
+
+<h2 id="children">Children</h2>
+<p>LexDesk is for working professionals and is not meant for anyone under 18.</p>
+
+<h2 id="changes">Changes to this policy</h2>
+<p>
+  We may update this policy. The date at the top shows when it last changed. If a change is significant
+  we will tell you, for example by email or a notice in the app.
+</p>
+
+{% if contact_email %}
+<h2 id="contact">Contact us</h2>
+<p>For privacy questions, requests or complaints, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+{% endif %}
+{% endblock %}

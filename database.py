@@ -94,6 +94,10 @@ def init_db():
     -- existed before email verification start out unverified, on purpose.
     ALTER TABLE lawyers ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
 
+    -- When the lawyer agreed to the Terms of Use and Privacy Policy. NULL for
+    -- accounts created before the agreement was asked for at sign-up.
+    ALTER TABLE lawyers ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
+
     CREATE TABLE IF NOT EXISTS cases (
         id                   TEXT PRIMARY KEY,
         lawyer_id            TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
@@ -240,10 +244,10 @@ def save_lawyer(lawyer: dict):
                 cur.execute("""
                     INSERT INTO lawyers
                         (id, name, email, phone, bar_number,
-                         specialization, password, registered_at)
+                         specialization, password, registered_at, terms_accepted_at)
                     VALUES
                         (%(id)s, %(name)s, %(email)s, %(phone)s, %(bar_number)s,
-                         %(specialization)s, %(password)s, %(registered_at)s)
+                         %(specialization)s, %(password)s, %(registered_at)s, now())
                 """, lawyer)
     finally:
         conn.close()
@@ -495,7 +499,8 @@ def update_case(case: dict, lawyer_id: str) -> bool:
 
 
 def delete_case(case_id: str, lawyer_id: str) -> bool:
-    """Delete a case owned by lawyer_id — documents cascade-delete via FK.
+    """Delete a case owned by lawyer_id — documents cascade-delete via FK, and its
+    reminder-log entries (which hold the client's name and email) go with it.
     Returns False if no such case belongs to that lawyer."""
     conn = get_conn()
     try:
@@ -503,7 +508,11 @@ def delete_case(case_id: str, lawyer_id: str) -> bool:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM cases WHERE id = %s AND lawyer_id = %s",
                             (case_id, lawyer_id))
-                return cur.rowcount > 0
+                deleted = cur.rowcount > 0
+                if deleted:
+                    cur.execute("DELETE FROM reminder_log WHERE case_id = %s AND lawyer_id = %s",
+                                (case_id, lawyer_id))
+                return deleted
     finally:
         conn.close()
 
