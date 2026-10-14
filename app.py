@@ -38,7 +38,9 @@ from database import (
     set_reminder_sent, set_second_reminder_sent,
     reset_reminder_flags, doc_count_by_case,
     # documents
-    docs_for_case, get_doc_by_id, insert_doc, get_doc_bytes,
+    docs_for_case, get_doc_by_id, get_doc_bytes,
+    storage_used_bytes, insert_doc_within_quota,
+    STORAGE_OK, STORAGE_LAWYER_FULL, STORAGE_APP_FULL,
     delete_doc as db_delete_doc, delete_docs_for_case,
     # reminders
     load_reminders, append_reminder_log,
@@ -137,6 +139,28 @@ def human_size(b):
         if b < 1024: return f"{b:.1f} {u}"
         b /= 1024
     return f"{b:.1f} GB"
+
+# ── File storage limits ───────────────────────────────────────────────────────
+# Uploaded files are kept in the database, and a free database has a hard size
+# limit that would break the whole app if it filled up. So each lawyer gets an
+# allowance, and the app as a whole has a budget that leaves headroom for the
+# rest of the data. Both can be changed with environment variables (in MB).
+def _mb(name, default):
+    try:
+        return int(float(os.environ.get(name, default)) * 1024 * 1024)
+    except ValueError:
+        return int(default * 1024 * 1024)
+
+STORAGE_PER_LAWYER = _mb("MAX_STORAGE_MB_PER_LAWYER", 100)
+STORAGE_APP_TOTAL  = _mb("MAX_STORAGE_MB_TOTAL", 350)
+
+def storage_summary(used):
+    """What the Documents page needs to draw the usage meter."""
+    cap = STORAGE_PER_LAWYER
+    pct = min(100, round(used * 100 / cap)) if cap else 100
+    level = "full" if used >= cap else "warn" if pct >= 80 else "ok"
+    return {"used": used, "cap": cap, "remaining": max(0, cap - used),
+            "pct": pct, "level": level}
 
 # ── Database init — runs once on startup ──────────────────────────────────────
 init_db()
@@ -841,12 +865,26 @@ def case_documents(case_id):
             "size_bytes":  len(file_bytes),
             "uploaded_at": local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
-        insert_doc(doc, file_bytes)
+        outcome = insert_doc_within_quota(doc, file_bytes, lid,
+                                          STORAGE_PER_LAWYER, STORAGE_APP_TOTAL)
+        if outcome == STORAGE_LAWYER_FULL:
+            used = storage_used_bytes(lid)
+            flash(f"That file doesn't fit in your storage ({human_size(used)} of "
+                  f"{human_size(STORAGE_PER_LAWYER)} used). Delete files you no longer "
+                  "need, then try again.", "error")
+            return redirect(url_for("case_documents", case_id=case_id))
+        if outcome == STORAGE_APP_FULL:
+            print("[Storage] the app-wide file storage budget is full; an upload was refused.",
+                  flush=True)
+            flash("LexDesk's file storage is full at the moment, so we can't accept new "
+                  "uploads right now. Please try again later.", "error")
+            return redirect(url_for("case_documents", case_id=case_id))
         flash(f"'{orig_name}' uploaded successfully.", "success")
         return redirect(url_for("case_documents", case_id=case_id))
 
     return render_template("documents.html", case=case,
                            documents=docs_for_case(case_id, lid),
+                           storage=storage_summary(storage_used_bytes(lid)),
                            human_size=human_size)
 
 

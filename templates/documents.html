@@ -15,6 +15,24 @@
   <div class="profile-card" style="margin-bottom:1.5rem;">
     <div class="section-label" style="margin-bottom:1rem;"><i class="fa-solid fa-paperclip"></i> Upload New Document</div>
 
+    <!-- Storage meter -->
+    <div class="storage-meter" id="storage-meter" data-remaining="{{ storage.remaining }}">
+      <div class="storage-meter-head">
+        <span>Storage</span>
+        <span><strong>{{ human_size(storage.used) }}</strong> of {{ human_size(storage.cap) }} used</span>
+      </div>
+      <div class="storage-meter-track" role="progressbar" aria-label="Storage used"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ storage.pct }}">
+        <div class="storage-meter-fill storage-{{ storage.level }}" style="width: {{ storage.pct }}%;"></div>
+      </div>
+      {% if storage.level == 'full' %}
+        <p class="storage-note storage-note-full">You've used all your storage. Delete files you no longer need to upload more.</p>
+      {% elif storage.level == 'warn' %}
+        <p class="storage-note">You're running low on space. {{ human_size(storage.remaining) }} left.</p>
+      {% endif %}
+      <p class="storage-note storage-note-full" id="storage-error" hidden></p>
+    </div>
+
     <form method="POST" enctype="multipart/form-data" id="upload-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
@@ -46,7 +64,7 @@
 
       <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
         <button type="submit" class="btn-apple btn-primary-apple" id="upload-btn"
-                style="width:auto;padding:10px 28px;">
+                style="width:auto;padding:10px 28px;"{% if storage.level == 'full' %} disabled{% endif %}>
           <i class="fa-solid fa-upload"></i> Upload File
         </button>
       </div>
@@ -123,6 +141,21 @@
   const progress  = document.getElementById('upload-progress');
   const bar       = document.getElementById('progress-bar');
 
+  const meter     = document.getElementById('storage-meter');
+  const uploadBtn = document.getElementById('upload-btn');
+  const storageErr = document.getElementById('storage-error');
+  const remaining = parseInt(meter.getAttribute('data-remaining'), 10);
+
+  // Tell the user before uploading if the chosen file would not fit.
+  function checkFits(file) {
+    const tooBig = file && file.size > remaining;
+    storageErr.hidden = !tooBig;
+    if (tooBig) {
+      storageErr.textContent = 'That file is larger than the space you have left. Delete some files first, or choose a smaller one.';
+    }
+    uploadBtn.disabled = tooBig || remaining <= 0;
+  }
+
   function showChosenFile(name) {
     chosen.innerHTML = '<i class="fa-solid fa-check"></i> ';
     chosen.appendChild(document.createTextNode(name));
@@ -133,6 +166,7 @@
   input.addEventListener('change', () => {
     if (input.files[0]) {
       showChosenFile(input.files[0].name);
+      checkFits(input.files[0]);
     }
   });
 
@@ -145,6 +179,7 @@
     if (dt.files.length) {
       input.files = dt.files;
       showChosenFile(dt.files[0].name);
+      checkFits(dt.files[0]);
     }
   });
 

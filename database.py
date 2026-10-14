@@ -627,11 +627,52 @@ def get_doc_bytes(doc_id: str, lawyer_id: str):
         conn.close()
 
 
-def insert_doc(doc: dict, file_bytes: bytes):
+# Outcomes of insert_doc_within_quota
+STORAGE_OK, STORAGE_LAWYER_FULL, STORAGE_APP_FULL = "ok", "lawyer_full", "app_full"
+
+def storage_used_bytes(lawyer_id: str) -> int:
+    """Total size of the files this lawyer has uploaded, across all their cases."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COALESCE(SUM(d.size_bytes), 0) AS used
+                  FROM documents d JOIN cases c ON c.id = d.case_id
+                 WHERE c.lawyer_id = %s
+            """, (lawyer_id,))
+            return int(cur.fetchone()["used"])
+    finally:
+        conn.close()
+
+
+def insert_doc_within_quota(doc: dict, file_bytes: bytes, lawyer_id: str,
+                            lawyer_cap_bytes: int, app_cap_bytes: int) -> str:
+    """
+    Store the file only if it fits in both this lawyer's allowance and the app's
+    overall file-storage budget. Returns STORAGE_OK, STORAGE_LAWYER_FULL or
+    STORAGE_APP_FULL.
+
+    Files live in the database, and a free database has a hard size limit, so the
+    check and the insert happen together under a transaction-scoped lock: two
+    uploads arriving at once cannot both squeeze in under the cap. (This kind of
+    lock is released at commit, so it also works through Neon's pooler.)
+    """
+    size = int(doc["size_bytes"])
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(7001)")
+                cur.execute("""
+                    SELECT COALESCE(SUM(d.size_bytes), 0) AS total,
+                           COALESCE(SUM(d.size_bytes) FILTER (WHERE c.lawyer_id = %s), 0) AS mine
+                      FROM documents d JOIN cases c ON c.id = d.case_id
+                """, (lawyer_id,))
+                row = cur.fetchone()
+                if int(row["mine"]) + size > lawyer_cap_bytes:
+                    return STORAGE_LAWYER_FULL
+                if int(row["total"]) + size > app_cap_bytes:
+                    return STORAGE_APP_FULL
                 cur.execute("""
                     INSERT INTO documents
                         (id, case_id, orig_name, stored_name, label,
@@ -644,6 +685,7 @@ def insert_doc(doc: dict, file_bytes: bytes):
                     psycopg2.Binary(file_bytes),
                     doc["uploaded_at"]
                 ))
+                return STORAGE_OK
     finally:
         conn.close()
 
