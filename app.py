@@ -40,6 +40,8 @@ from database import (
     # case history + email delivery reports
     add_case_event, case_events_for, delete_case_note,
     record_email_event, email_problems, BAD_EMAIL_EVENTS,
+    # account deletion + full data export
+    delete_lawyer_account, all_case_events, all_reminders,
     # documents
     docs_for_case, get_doc_by_id, get_doc_bytes,
     storage_used_bytes, insert_doc_within_quota,
@@ -1326,6 +1328,84 @@ def signout_everywhere():
     flash("You have been signed out of all devices. Sign in again to continue.",
           "success")
     return redirect(url_for("login"))
+
+
+def _csv_text(header, rows):
+    import csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(header)
+    for row in rows:
+        w.writerow([_csv_safe(v) for v in row])
+    return "\ufeff" + buf.getvalue()
+
+
+@app.route("/profile/export")
+@limiter.limit("6 per hour")
+def export_my_data():
+    """Everything the lawyer has stored, as one ZIP: a backup, and what to take
+    away before deleting the account."""
+    if login_required(): return redirect(url_for("login"))
+    import json, tempfile, zipfile
+    lawyer = get_current_lawyer()
+    lid    = lawyer["id"]
+    cases  = load_cases_for_lawyer(lid)
+
+    spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+    with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("profile.json", json.dumps({
+            k: lawyer.get(k) for k in
+            ("name", "email", "phone", "bar_number", "specialization", "registered_at")
+        }, indent=2, ensure_ascii=False))
+        z.writestr("cases.csv", _csv_text(
+            [label for _, label in CSV_COLUMNS],
+            [[c.get(key) for key, _ in CSV_COLUMNS] for c in cases]))
+        z.writestr("case-history.csv", _csv_text(
+            ["Case", "When", "Type", "What happened"],
+            [[e["case_title"], e["created_at"], e["kind"], e["summary"]]
+             for e in all_case_events(lid)]))
+        z.writestr("reminders.csv", _csv_text(
+            ["Case", "Client", "Client email", "Result", "Details", "When"],
+            [[r["case_title"], r["client_name"], r["client_email"], r["status"],
+              r["message"], r["timestamp"]] for r in all_reminders(lid)]))
+        for c in cases:
+            folder = secure_filename(f"{c['title']}-{c['id']}") or c["id"]
+            for d in docs_for_case(c["id"], lid):
+                row = get_doc_bytes(d["id"], lid)
+                data = row[0] if isinstance(row, tuple) else row
+                if data is None:
+                    continue
+                name = secure_filename(d.get("orig_name") or d.get("label") or d["id"]) or d["id"]
+                z.writestr(f"documents/{folder}/{d['id']}-{name}", bytes(data))
+    spool.seek(0)
+    fname = f"lexdesk-my-data-{local_now().strftime('%Y-%m-%d')}.zip"
+    resp = send_file(spool, mimetype="application/zip", as_attachment=True,
+                     download_name=fname)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/profile/delete", methods=["POST"])
+@limiter.limit("5 per hour")
+def delete_my_account():
+    """Permanently delete the signed-in lawyer's account and all their data."""
+    if login_required(): return redirect(url_for("login"))
+    lawyer   = get_current_lawyer()
+    back     = url_for("profile") + "#delete-account"
+    password = request.form.get("password", "")
+    confirm  = request.form.get("confirm", "").strip()
+
+    if confirm != "DELETE":
+        flash('To delete your account, type DELETE in the box exactly as shown.', "error")
+        return redirect(back)
+    if not check_password_hash(lawyer["password"], password):
+        flash("That password is incorrect, so nothing was deleted.", "error")
+        return redirect(back)
+
+    delete_lawyer_account(lawyer["id"])
+    session.clear()
+    flash("Your account and all its data have been permanently deleted.", "success")
+    return redirect(url_for("index"))
 
 
 if __name__ == "__main__":

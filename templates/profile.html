@@ -124,6 +124,46 @@
     </form>
   </div>
 
+  <!-- Your data: download, then delete -->
+  <div class="profile-card" id="your-data" style="margin-top:1.25rem;">
+    <h2 class="dash-table-title" style="margin-bottom:0.25rem;">Download your data</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1.25rem;">
+      A ZIP file with your profile, all your cases, their history, your reminder log and every
+      document you uploaded. Handy as a backup, and worth taking before you delete your account.
+    </p>
+    <a href="{{ url_for('export_my_data') }}" class="btn-apple btn-secondary-apple">
+      <i class="fa-solid fa-download"></i> Download my data
+    </a>
+  </div>
+
+  <div class="profile-card danger-zone" id="delete-account" style="margin-top:1.25rem;">
+    <h2 class="dash-table-title" style="margin-bottom:0.25rem;color:#d70015;">Delete my account</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1rem;">
+      This permanently deletes your account and everything in it: all your cases, their documents and history,
+      your reminder log and your settings. <strong>It cannot be undone</strong>, and no more reminders
+      will be sent to your clients. Download your data first if you want to keep a copy.
+    </p>
+    <form method="POST" action="{{ url_for('delete_my_account') }}" novalidate
+          onsubmit="return confirm('Permanently delete your account and all its data? This cannot be undone.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="delete_password">Your password</label>
+          <input class="form-control-apple" type="password" id="delete_password" name="password"
+                 autocomplete="current-password" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="delete_confirm">Type DELETE to confirm</label>
+          <input class="form-control-apple" type="text" id="delete_confirm" name="confirm"
+                 autocomplete="off" placeholder="DELETE" required />
+        </div>
+      </div>
+      <button type="submit" class="btn-apple btn-danger-apple" style="margin-top:0.5rem;">
+        <i class="fa-solid fa-trash"></i> Delete my account permanently
+      </button>
+    </form>
+  </div>
+
   <!-- Account Info -->
   <div style="margin-top:1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.25rem 1.5rem;box-shadow:var(--shadow-sm);">
     <p style="font-size:13px;color:var(--text-secondary);">

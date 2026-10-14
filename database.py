@@ -1252,3 +1252,57 @@ def email_problems(lawyer_id: str, case_id: str = None) -> dict:
                     if r["event"] in BAD_EMAIL_EVENTS}
     finally:
         conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ACCOUNT DELETION AND DATA EXPORT
+# ══════════════════════════════════════════════════════════════════════════════
+
+def delete_lawyer_account(lawyer_id: str) -> bool:
+    """Permanently delete a lawyer and everything that belongs to them.
+
+    Cases (and through them documents, history and delivery reports), settings,
+    verification and reset links go via ON DELETE CASCADE. reminder_log has no
+    foreign key, and holds clients' names and emails, so it is cleared here.
+    One transaction: it all goes, or none of it does."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    DELETE FROM reminder_log
+                    WHERE lawyer_id = %s
+                       OR case_id IN (SELECT id FROM cases WHERE lawyer_id = %s)
+                """, (lawyer_id, lawyer_id))
+                cur.execute("DELETE FROM lawyers WHERE id = %s", (lawyer_id,))
+                return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def all_case_events(lawyer_id: str):
+    """Every history line across the lawyer's cases, oldest first (for export)."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT e.case_id, c.title AS case_title, e.kind, e.summary, e.created_at
+                FROM case_events e JOIN cases c ON c.id = e.case_id
+                WHERE e.lawyer_id = %s ORDER BY e.id
+            """, (lawyer_id,))
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def all_reminders(lawyer_id: str):
+    """The lawyer's complete reminder log, oldest first (for export)."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT case_title, client_name, client_email, status, message, timestamp
+                FROM reminder_log WHERE lawyer_id = %s ORDER BY id
+            """, (lawyer_id,))
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
