@@ -1,0 +1,299 @@
+"""Pages and actions, with the database replaced by in-memory stand-ins (see conftest.env)."""
+import csv
+import io
+import re
+import time
+import zipfile
+
+import pytest
+
+from conftest import PASSWORD, make_case
+
+PDF = b"%PDF-1.7 test"
+
+
+def _count(html, cls="case-card"):
+    return html.count(f'class="{cls}"')
+
+
+def _login(c, remember=False):
+    data = {"email": "lawyer@example.com", "password": PASSWORD}
+    if remember:
+        data["remember"] = "1"
+    return c.post("/login", data=data)
+
+
+# ── access control ────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("path", [
+    "/dashboard", "/cases/add", "/cases/c1", "/reminders", "/profile", "/export/cases.csv",
+    "/export/cause-list", "/profile/export",
+])
+def test_pages_require_login(anon, path):
+    r = anon.get(path)
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_wrong_password_is_rejected(anon):
+    r = anon.post("/login", data={"email": "lawyer@example.com", "password": "wrong"})
+    assert r.status_code == 200 and b"couldn" in r.data
+    with anon.session_transaction() as s:
+        assert "lawyer_id" not in s
+
+
+def test_csrf_is_enforced(A, anon):
+    A.app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        assert anon.post("/login", data={"email": "x", "password": "y"}).status_code == 400
+    finally:
+        A.app.config["WTF_CSRF_ENABLED"] = False
+
+
+# ── dashboard: filter, sort, pages ────────────────────────────────────────────
+
+def test_dashboard_paginates_twelve_per_page(client, env):
+    env.cases = [make_case(i, hearing_date=f"2026-11-{i % 28 + 1:02d}") for i in range(30)]
+    assert _count(client.get("/dashboard").data.decode()) == 12
+    assert _count(client.get("/dashboard?page=3").data.decode()) == 6
+    assert _count(client.get("/dashboard?page=99").data.decode()) == 6    # clamped to last page
+    assert client.get("/dashboard?page=abc").status_code == 200
+
+
+def test_dashboard_filters_and_bad_input(client, env):
+    env.cases = [make_case(i, status=["Active", "Closed"][i % 2]) for i in range(10)]
+    assert _count(client.get("/dashboard?status=Closed").data.decode()) == 5
+    assert "No matching cases" in client.get("/dashboard?q=zzzzzz").data.decode()
+    assert client.get("/dashboard?status=bogus&sort=bogus").status_code == 200
+
+
+def test_dashboard_stats_cover_all_cases_not_just_the_page(client, env):
+    env.cases = [make_case(i) for i in range(30)]
+    html = client.get("/dashboard?status=Closed").data.decode()
+    assert re.search(r'Total Cases</div>\s*<div class="stat-value">30<', html)
+
+
+# ── export ────────────────────────────────────────────────────────────────────
+
+def test_csv_export_respects_filters_and_neutralises_formulas(client, env):
+    env.cases = [make_case(1, status="Closed", remarks="=cmd|' /C calc'!A0"),
+                 make_case(2, status="Active")]
+    r = client.get("/export/cases.csv?status=Closed")
+    assert r.status_code == 200 and r.mimetype == "text/csv"
+    assert "attachment" in r.headers["Content-Disposition"]
+    text = r.data.decode("utf-8")
+    assert text.startswith("﻿")
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    assert len(rows) == 2                                   # header + the one closed case
+    assert any(cell.startswith("'=cmd") for cell in rows[1])
+
+
+def test_cause_list_groups_by_date_and_can_hide_past(client, env):
+    env.cases = [make_case(1, hearing_date="2020-01-01"), make_case(2, hearing_date="2099-01-01"),
+                 make_case(3, hearing_date=None)]
+    html = client.get("/export/cause-list").data.decode()
+    assert html.count("<h2>") == 2                          # undated case is left out
+    assert client.get("/export/cause-list?upcoming=1").data.decode().count("<h2>") == 1
+
+
+# ── case history ──────────────────────────────────────────────────────────────
+
+def _edit_form(case, **changes):
+    keys = ("title", "case_number", "fir_number", "client_name", "client_phone", "client_email",
+            "client_address", "client_fees", "court_name", "court_number", "hearing_date",
+            "hearing_time", "prev_hearing_date", "status", "stage", "remarks")
+    form = {k: case.get(k) or "" for k in keys}
+    form.update(changes)
+    return form
+
+
+def test_editing_a_case_logs_what_changed(client, env):
+    env.cases = [make_case(1)]
+    r = client.post("/cases/c1/edit", data=_edit_form(
+        env.cases[0], hearing_date="2026-11-20", status="Adjourned"))
+    assert r.status_code == 302
+    kinds = {k for _, k, _ in env.events}
+    assert kinds == {"hearing", "status"}
+
+
+def test_saving_without_changes_logs_nothing(client, env):
+    env.cases = [make_case(1)]
+    client.post("/cases/c1/edit", data=_edit_form(env.cases[0]))
+    assert env.events == []
+
+
+def test_notes_are_validated_and_shown_escaped(client, env):
+    env.cases = [make_case(1)]
+    client.post("/cases/c1/notes", data={"note": "   "})
+    client.post("/cases/c1/notes", data={"note": "x" * 1001})
+    assert env.events == []
+    client.post("/cases/c1/notes", data={"note": "Argued <b>today</b>"})
+    assert env.events == [("c1", "note", "Argued <b>today</b>")]
+    html = client.get("/cases/c1").data.decode()
+    assert "Argued &lt;b&gt;today&lt;/b&gt;" in html and "<b>today</b>" not in html
+
+
+def test_notes_on_someone_elses_case_are_refused(client, env):
+    r = client.post("/cases/nope/notes", data={"note": "hi"})
+    assert r.status_code == 302 and env.events == []
+
+
+# ── delivery reports (Brevo webhook) ──────────────────────────────────────────
+
+BOUNCE = {"event": "hard_bounce", "email": "client@example.com",
+          "message-id": "<abc@smtp-relay.mailin.fr>", "reason": "no such user",
+          "date": "2026-10-14 10:00:00"}
+
+
+def test_webhook_is_off_without_a_secret(A, anon, monkeypatch):
+    monkeypatch.setattr(A, "BREVO_WEBHOOK_SECRET", "")
+    assert anon.post("/webhooks/brevo", json=BOUNCE).status_code == 404
+
+
+def test_webhook_authentication(A, anon, env, monkeypatch):
+    monkeypatch.setattr(A, "BREVO_WEBHOOK_SECRET", "s3cret")
+    assert anon.post("/webhooks/brevo", json=BOUNCE).status_code == 401
+    assert anon.post("/webhooks/brevo", json=BOUNCE,
+                     headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert anon.post("/webhooks/brevo?secret=nope", json=BOUNCE).status_code == 401
+    assert env.delivery_reports == []
+    assert anon.post("/webhooks/brevo", json=BOUNCE,
+                     headers={"Authorization": "Bearer s3cret"}).status_code == 200
+    assert anon.post("/webhooks/brevo?secret=s3cret", json=[BOUNCE, "junk"]).status_code == 200
+    assert len(env.delivery_reports) == 2
+
+
+def test_webhook_survives_garbage_and_storage_errors(A, anon, env, monkeypatch):
+    monkeypatch.setattr(A, "BREVO_WEBHOOK_SECRET", "s3cret")
+    assert anon.post("/webhooks/brevo?secret=s3cret", data="not json").status_code == 200
+
+    def boom(*args):
+        raise RuntimeError("database down")
+    monkeypatch.setattr(A, "record_email_event", boom)
+    assert anon.post("/webhooks/brevo?secret=s3cret", json=BOUNCE).status_code == 200
+
+
+def test_bounce_warning_shows_on_dashboard_and_case(client, env):
+    env.cases = [make_case(1)]
+    assert "Client email failed" not in client.get("/dashboard").data.decode()
+    env.problems = {"c1": dict(event="hard_bounce", reason="x", occurred_at="")}
+    assert "Client email failed" in client.get("/dashboard").data.decode()
+    assert "get through" in client.get("/cases/c1").data.decode()
+
+
+# ── account deletion and data download ────────────────────────────────────────
+
+def test_delete_account_needs_the_word_and_the_password(client, env):
+    client.post("/profile/delete", data={"password": PASSWORD, "confirm": "delete"})
+    client.post("/profile/delete", data={"password": "wrong", "confirm": "DELETE"})
+    assert env.deleted_accounts == []
+    r = client.post("/profile/delete", data={"password": PASSWORD, "confirm": "DELETE"})
+    assert r.status_code == 302 and env.deleted_accounts == ["L"]
+    with client.session_transaction() as s:
+        assert "lawyer_id" not in s
+
+
+def test_data_download_is_a_zip_with_everything(client, env):
+    env.cases = [make_case(1)]
+    env.documents = {"c1": [(dict(id="d1", orig_name="../evil name.pdf", label="x"), PDF)]}
+    env.events = [("c1", "note", "=1+1")]
+    r = client.get("/profile/export")
+    assert r.status_code == 200 and r.mimetype == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.data))
+    names = z.namelist()
+    assert {"profile.json", "cases.csv", "case-history.csv", "reminders.csv"} <= set(names)
+    doc = [n for n in names if n.startswith("documents/")]
+    assert len(doc) == 1 and ".." not in doc[0] and z.read(doc[0]) == PDF
+    assert "'=1+1" in z.read("case-history.csv").decode("utf-8")
+    assert "password" not in z.read("profile.json").decode()
+
+
+# ── sessions ──────────────────────────────────────────────────────────────────
+
+def test_session_cookie_lasts_only_for_the_browser_session_by_default(anon):
+    cookie = _login(anon).headers.get("Set-Cookie", "")
+    assert "Expires" not in cookie and "Max-Age" not in cookie
+    assert anon.get("/dashboard").status_code == 200
+
+
+def test_keep_me_signed_in_sets_a_long_lived_cookie(anon):
+    cookie = _login(anon, remember=True).headers.get("Set-Cookie", "")
+    assert "Expires" in cookie or "Max-Age" in cookie
+
+
+def test_idle_sessions_are_signed_out(anon):
+    _login(anon)
+    with anon.session_transaction() as s:
+        s["seen"] = int(time.time()) - 3 * 3600
+    r = anon.get("/dashboard")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_remembered_sessions_are_not_signed_out_for_idleness(anon):
+    _login(anon, remember=True)
+    with anon.session_transaction() as s:
+        s["seen"] = int(time.time()) - 3 * 3600
+    assert anon.get("/dashboard").status_code == 200
+
+
+def test_changed_password_signs_out_other_devices(client, env):
+    env.lawyer["session_version"] = 1
+    r = client.get("/dashboard")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+# ── uploads ───────────────────────────────────────────────────────────────────
+
+def _upload(client, name, data):
+    return client.post("/cases/c1/documents", content_type="multipart/form-data",
+                       data={"file": (io.BytesIO(data), name), "label": ""})
+
+
+def test_upload_accepts_real_files(client, env):
+    env.cases = [make_case(1)]
+    _upload(client, "order.pdf", PDF)
+    assert [d["ext"] for d in env.saved_docs] == ["pdf"]
+
+
+@pytest.mark.parametrize("name,data", [
+    ("fake.pdf", b"MZ this is an executable"),
+    ("fake.png", b"<script>alert(1)</script>"),
+    ("fake.docx", b"hello"),
+    ("script.exe", b"MZ"),
+    ("noextension", b"%PDF-1.7"),
+])
+def test_upload_rejects_files_that_are_not_what_they_claim(client, env, name, data):
+    env.cases = [make_case(1)]
+    _upload(client, name, data)
+    assert env.saved_docs == []
+
+
+# ── security headers ──────────────────────────────────────────────────────────
+
+def test_csp_has_no_inline_script_allowance_and_scripts_carry_the_nonce(anon):
+    r = anon.get("/login")
+    csp = r.headers["Content-Security-Policy"]
+    nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
+    script_src = [d for d in csp.split(";") if d.strip().startswith("script-src")][0]
+    assert "unsafe-inline" not in script_src
+    tags = re.findall(r"<script([^>]*)>", r.data.decode())
+    assert tags and all(f'nonce="{nonce}"' in t for t in tags)
+    assert "frame-ancestors 'none'" in csp
+
+
+def test_nonce_changes_on_every_request(anon):
+    first = anon.get("/login").headers["Content-Security-Policy"]
+    second = anon.get("/login").headers["Content-Security-Policy"]
+    assert first != second
+
+
+@pytest.mark.parametrize("path", ["/dashboard", "/profile", "/login", "/privacy", "/cases/add"])
+def test_no_inline_event_handlers_in_pages(client, env, path):
+    html = client.get(path).data.decode()
+    assert not re.search(r"\son(click|submit|change|load|error)=", html)
+
+
+def test_error_page_has_nonce_too(anon):
+    r = anon.get("/definitely-not-a-page")
+    assert r.status_code == 404
+    nonce = re.search(r"'nonce-([^']+)'", r.headers["Content-Security-Policy"]).group(1)
+    assert nonce in r.data.decode()

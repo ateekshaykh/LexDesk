@@ -1,4 +1,5 @@
 import os
+import logging
 import hmac
 import hashlib
 import secrets
@@ -53,10 +54,16 @@ from database import (
     load_config, save_config,
     hash_plaintext_passwords,
 )
+from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
                       DAILY_EMAIL_LIMIT)
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email)
+
+# ── Logging and error alerts (set up before the app exists) ────────────────────
+setup_logging()
+SENTRY_ENABLED = init_sentry()
+log = logging.getLogger("lexdesk")
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -141,6 +148,28 @@ def _csp():
         "frame-ancestors 'none'",
     ])
 
+@app.before_request
+def _start_request_timer():
+    g.t0 = time.perf_counter()
+
+
+@app.after_request
+def log_request(response):
+    """One line per request. Logs the route pattern, not the URL, so secret
+    links (password reset, email verification) never end up in the logs."""
+    if request.endpoint in (None, "static", "health"):
+        return response
+    ms = round((time.perf_counter() - g.get("t0", time.perf_counter())) * 1000)
+    log.info("request", extra={
+        "method": request.method,
+        "route":  request.url_rule.rule if request.url_rule else "(no route)",
+        "status": response.status_code,
+        "ms":     ms,
+        "lawyer": session.get("lawyer_id"),
+    })
+    return response
+
+
 @app.after_request
 def add_security_headers(response):
     h = response.headers
@@ -224,7 +253,7 @@ init_db()
 # from before hashing was added (does nothing once every row is hashed).
 _converted = hash_plaintext_passwords()
 if _converted:
-    print(f"[security] Hashed {_converted} previously plain-text password(s).", flush=True)
+    log.info("Hashed %s previously plain-text password(s).", _converted)
 
 # Checked against when the email is unknown, so a login attempt takes about the
 # same time whether or not the account exists.
@@ -390,8 +419,8 @@ def server_error(e):
 
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
 if not CRON_SECRET:
-    print("[Reminder] CRON_SECRET is not set: the external trigger is off, so "
-          "reminders only run while the app happens to be awake.", flush=True)
+    log.warning("CRON_SECRET is not set: the external trigger is off, so "
+                "reminders only run while the app happens to be awake.")
 
 @app.route("/health")
 @limiter.limit("60 per minute")
@@ -457,7 +486,7 @@ def brevo_webhook():
                                str(item.get("email", "")), item.get("reason"),
                                str(item.get("date", ""))[:40])
         except Exception as e:                       # never make Brevo retry forever
-            print(f"[Brevo webhook] could not record an event: {e}")
+            log.exception("Brevo webhook: could not record a delivery report")
     return jsonify(status="ok")
 
 
@@ -479,6 +508,7 @@ def _legal_context():
         # the real limits, so the Terms never drift from what the app enforces
         "storage_mb":    round(STORAGE_PER_LAWYER / (1024 * 1024)),
         "email_limit":   DAILY_EMAIL_LIMIT,
+        "error_monitoring": SENTRY_ENABLED,
     }
 
 @app.route("/privacy")
@@ -621,8 +651,7 @@ def _send_reset_link(email, base_url):
         if not lawyer:
             return
         if count_recent_password_resets(lawyer["id"], 60) >= RESET_MAX_PER_HOUR:
-            print("[Password reset] hourly limit reached for an account; no email sent.",
-                  flush=True)
+            log.warning("Password reset: hourly limit reached for an account; no email sent.")
             return
         token = secrets.token_urlsafe(32)
         create_password_reset(lawyer["id"], _hash_token(token), RESET_LINK_MINUTES)
@@ -630,10 +659,9 @@ def _send_reset_link(email, base_url):
         result = send_account_email(
             lawyer, *build_password_reset_email(lawyer["name"], link, RESET_LINK_MINUTES))
         if not result.get("success"):
-            print(f"[Password reset] email not sent: {result.get('error', 'unknown error')}",
-                  flush=True)
-    except Exception as e:                        # never let this surface to the visitor
-        print(f"[Password reset] failed: {e}", flush=True)
+            log.error("Password reset email not sent: %s", result.get("error", "unknown error"))
+    except Exception:                             # never let this surface to the visitor
+        log.exception("Password reset failed")
 
 def _send_password_changed_notice(lawyer_id, base_url):
     try:
@@ -643,9 +671,8 @@ def _send_password_changed_notice(lawyer_id, base_url):
         when = local_now().strftime("%d %b %Y, %H:%M")
         send_account_email(lawyer, *build_password_changed_email(
             lawyer["name"], f"{base_url}/forgot-password", when))
-    except Exception as e:
-        print(f"[Password reset] could not send the 'password changed' notice: {e}",
-              flush=True)
+    except Exception:
+        log.exception("Password reset: could not send the 'password changed' notice")
 
 def _no_store(response):
     response.headers["Cache-Control"] = "no-store"
@@ -733,8 +760,7 @@ def _send_verification_email(lawyer_id, base_url):
         if not lawyer or lawyer.get("email_verified_at"):
             return
         if count_recent_email_verifications(lawyer_id, 60) >= VERIFY_MAX_PER_HOUR:
-            print("[Email verification] hourly limit reached for an account; no email sent.",
-                  flush=True)
+            log.warning("Email verification: hourly limit reached for an account; no email sent.")
             return
         token = secrets.token_urlsafe(32)
         create_email_verification(lawyer_id, lawyer["email"], _hash_token(token),
@@ -743,10 +769,9 @@ def _send_verification_email(lawyer_id, base_url):
         result = send_account_email(
             lawyer, *build_verification_email(lawyer["name"], link, VERIFY_LINK_HOURS))
         if not result.get("success"):
-            print(f"[Email verification] email not sent: {result.get('error', 'unknown error')}",
-                  flush=True)
-    except Exception as e:
-        print(f"[Email verification] failed: {e}", flush=True)
+            log.error("Email verification email not sent: %s", result.get("error", "unknown error"))
+    except Exception:
+        log.exception("Email verification failed")
 
 def _back_or_dashboard():
     """Back to the page the visitor came from (our own pages only)."""
@@ -1214,8 +1239,7 @@ def case_documents(case_id):
                   "need, then try again.", "error")
             return redirect(url_for("case_documents", case_id=case_id))
         if outcome == STORAGE_APP_FULL:
-            print("[Storage] the app-wide file storage budget is full; an upload was refused.",
-                  flush=True)
+            log.error("The app-wide file storage budget is full; an upload was refused.")
             flash("LexDesk's file storage is full at the moment, so we can't accept new "
                   "uploads right now. Please try again later.", "error")
             return redirect(url_for("case_documents", case_id=case_id))

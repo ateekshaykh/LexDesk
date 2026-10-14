@@ -13,6 +13,7 @@ werkzeug==3.1.9
 gunicorn==26.2.0
 python-dotenv==1.2.4
 tzdata==2026.5
+sentry-sdk==2.71.0              # error alerts; only active when SENTRY_DSN is set
 
 # ── Pulled in by the above (pinned too, for a fully repeatable build) ────────
 blinker==1.9.0

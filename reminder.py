@@ -24,10 +24,13 @@ service. Rules are fixed conditions, not learned behaviour.
 
 import os
 import re
+import logging
 import requests
 from datetime import datetime
 from html import escape as _esc
 from timeutil import now as local_now
+
+log = logging.getLogger("lexdesk.reminders")
 
 # ── Database layer — all data comes from PostgreSQL, not JSON files ───────────
 from database import (
@@ -627,6 +630,8 @@ class HearingReminderService:
             return {"case_id": cid, "title": title, "action": "sent",
                     "reason": "Email delivered", "email": email}
         else:
+            log.warning("Reminder email failed", extra={
+                "case_id": cid, "error": result.get("error", "Unknown")})
             append_reminder_log(cid, title, name, email, "failed",
                                 f"Email failed: {result.get('error','Unknown')}",
                                 api_response=result)
@@ -668,6 +673,9 @@ class HearingReminderService:
         if result["success"]:
             self._sent_today += 1
             set_second_reminder_sent(case["id"])
+        else:
+            log.warning("Second reminder email failed", extra={
+                "case_id": case["id"], "error": result.get("error", "Unknown")})
 
         append_reminder_log(
             case["id"], case["title"], case.get("client_name",""), email,
@@ -701,8 +709,8 @@ def run_all_reminders():
             if not load_config(lid).get("reminders_enabled", True):
                 continue
             summary[lid] = run_reminders(lid, dry_run=False)
-        except Exception as e:
-            print(f"[Reminder] Run failed for lawyer {lid}: {e}", flush=True)
+        except Exception:
+            log.exception("Reminder run crashed for one lawyer", extra={"lawyer": lid})
     return summary
 
 
@@ -719,24 +727,30 @@ def run_scheduled_reminders(source="scheduler"):
     Returns the per-lawyer summary, or None if it was skipped."""
     try:
         got_it = acquire_job_lock("reminders", _RUN_HOLD_SECONDS, _RUN_GAP_SECONDS)
-    except Exception as e:                     # can't tell if it is safe: don't run
-        print(f"[Reminder] {source}: could not check the run lock ({e}); not running.",
-              flush=True)
+    except Exception:                          # can't tell if it is safe: don't run
+        log.exception("Could not check the reminder run lock; not running", extra={"source": source})
         return None
     if not got_it:
-        print(f"[Reminder] {source}: skipped (a run is active, or one started "
-              f"within the last {_RUN_GAP_SECONDS // 60} minutes).", flush=True)
+        log.info("Reminder run skipped: one is active or started within the last "
+                 "%s minutes", _RUN_GAP_SECONDS // 60, extra={"source": source})
         return None
     try:
-        print(f"[Reminder] {source}: run started at "
-              f"{local_now().strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
+        log.info("Reminder run started", extra={"source": source})
         summary = run_all_reminders()
-        print(f"[Reminder] {source}: finished, ran for {len(summary)} lawyer(s).",
-              flush=True)
+        totals = {"sent": 0, "skipped": 0, "failed": 0}
+        for result in summary.values():
+            for key in totals:
+                totals[key] += (result or {}).get(key, 0)
+        fields = dict(totals, lawyers=len(summary), source=source)
+        if totals["failed"]:
+            # ERROR so Sentry alerts: clients may not have been told about a hearing
+            log.error("Reminder run finished with %s failed email(s)", totals["failed"], extra=fields)
+        else:
+            log.info("Reminder run finished", extra=fields)
         return summary
     finally:
         try:
             release_job_lock("reminders")
-        except Exception as e:
-            print(f"[Reminder] could not release the run lock ({e}); "
-                  f"it expires on its own.", flush=True)
+        except Exception:
+            log.warning("Could not release the reminder run lock; it expires on its own",
+                        exc_info=True)

@@ -18,6 +18,8 @@ lexdesk/
 ├── app.py              ← Flask routes
 ├── database.py         ← PostgreSQL data layer (replaces JSON files)
 ├── reminder.py         ← Hearing reminder service (Brevo email)
+├── observability.py    ← JSON logging and Sentry error alerts
+├── tests/              ← Automated tests (run by GitHub on every push)
 ├── gunicorn.conf.py    ← Production web server config
 ├── render.yaml         ← Render deployment config
 ├── requirements.txt    ← Python dependencies
@@ -182,7 +184,42 @@ happens, re-enable it from the Actions tab.
 | `MAX_STORAGE_MB_TOTAL` | Budget for all uploaded files together, in MB. Files are stored in the database, so keep this comfortably below your database plan's size limit (Neon free is 512 MB) | No (defaults to 350) |
 | `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |
 | `SESSION_IDLE_MINUTES` | Minutes of inactivity before a sign-in without "Keep me signed in" ends | No (defaults to 120) |
+| `SENTRY_DSN` | The DSN of a free Sentry project (see Monitoring below) | No. Without it there are logs but no alerts |
+| `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `json` by default; use `LOG_FORMAT=text` for readable logs while developing | No |
 | `BREVO_WEBHOOK_SECRET` | A long random string you make up. Switches on bounce tracking: in Brevo → Transactional → Settings → Webhook, add `https://YOUR-APP/webhooks/brevo`, tick *Hard bounce, Soft bounce, Blocked, Invalid email, Error, Spam, Delivered*, and send the same string as a Bearer token (or end the URL with `?secret=YOUR-STRING`) | No. Without it, bounced reminders are not reported |
+
+---
+
+## 🧪 Running the tests
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Most tests need no database. The tests in `tests/test_database.py` check the real SQL and run only
+when `TEST_DATABASE_URL` points at a PostgreSQL database **whose name contains "test"** (they empty every table):
+
+```
+createdb lexdesk_test
+TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/lexdesk_test python -m pytest
+```
+
+GitHub runs everything, including the database tests, on every push (`.github/workflows/tests.yml`).
+Turn on **Settings → Branches → Branch protection → Require status checks** if you want a failing run to block merging.
+
+---
+
+## 🔔 Monitoring
+
+* **Logs.** The app writes one JSON line per request and per reminder run to its output, which Render shows
+  under *Logs*. Search for `"level": "ERROR"`, or for `"msg": "Reminder run finished"` to see how many
+  reminders were sent, skipped and failed each hour. Set `LOG_FORMAT=text` for readable logs while developing.
+  Logs contain internal ids, never names, emails or secret links.
+* **Alerts.** Create a free project at [sentry.io](https://sentry.io) (platform: *Flask*), copy its DSN, and set it as
+  `SENTRY_DSN` on Render. Sentry then emails you when the app crashes **or when an hourly reminder run has failed
+  emails**, so a broken Brevo key or an outage is no longer silent. Without `SENTRY_DSN` nothing is sent anywhere.
+  Names, emails, form data, cookies and password-reset or verification links are stripped before sending.
 
 ---
 

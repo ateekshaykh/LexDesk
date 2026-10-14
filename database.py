@@ -15,6 +15,7 @@ All public functions return plain Python dicts or lists of dicts
 so the rest of the app (app.py, reminder.py) needs zero changes.
 """
 
+import logging
 import os
 import json
 import time
@@ -54,8 +55,9 @@ def get_conn(retries=1, delay=3):
         except psycopg2.OperationalError as e:
             last_err = e
             if attempt < retries:
-                print(f"[database] connect attempt {attempt}/{retries} failed "
-                      f"({e.__class__.__name__}: {e}); retrying in {delay}s...", flush=True)
+                logging.getLogger("lexdesk.database").warning(
+                    "connect attempt %s/%s failed (%s: %s); retrying in %ss...",
+                    attempt, retries, e.__class__.__name__, e, delay)
                 time.sleep(delay)
     raise last_err
 
