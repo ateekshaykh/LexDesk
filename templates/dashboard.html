@@ -45,25 +45,54 @@
     </a>
   </div>
 
-  {% if cases %}
-  <!-- Search & filter -->
-  <div class="dash-toolbar">
+  {% if total %}
+  <!-- Search, filter, sort -->
+  <form method="get" action="{{ url_for('dashboard') }}" class="dash-toolbar" id="case-filters">
     <div class="dash-search">
       <i class="fa-solid fa-magnifying-glass"></i>
-      <input type="search" id="case-search" class="form-control-apple"
-             placeholder="Search cases"
+      <input type="search" name="q" id="case-search" class="form-control-apple"
+             placeholder="Search cases" value="{{ filters.q }}"
              aria-label="Search cases" autocomplete="off" />
     </div>
-    <select id="case-status" class="form-control-apple dash-status" aria-label="Filter by status">
+    <select name="status" class="form-control-apple dash-status js-auto-submit" aria-label="Filter by status">
       <option value="">All statuses</option>
-      <option value="active">Active</option>
-      <option value="adjourned">Adjourned</option>
-      <option value="pending">Pending</option>
-      <option value="closed">Closed</option>
+      {% for s in statuses %}
+      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
     </select>
-    <button type="button" id="case-clear" class="btn-apple btn-secondary-apple btn-sm" hidden>Clear</button>
+    <select name="court" class="form-control-apple dash-status js-auto-submit" aria-label="Filter by court">
+      <option value="">All courts</option>
+      {% for c in courts %}
+      <option value="{{ c }}" {% if filters.court == c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <select name="sort" class="form-control-apple dash-status js-auto-submit" aria-label="Sort cases">
+      {% for key, label in sorts.items() %}
+      <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-apple btn-primary-apple btn-sm">Search</button>
+    {% if base_args or filters.sort != 'hearing_asc' %}
+    <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple btn-sm">Clear</a>
+    {% endif %}
+  </form>
+  <div class="dash-count-row">
+    <p class="dash-count" aria-live="polite">
+      {% if matching %}
+        Showing {{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + cases | length }}
+        of {{ matching }}{% if matching != total %} matching{% endif %} cases
+      {% else %}
+        No matching cases
+      {% endif %}
+    </p>
+    <div class="dash-export">
+      <span class="dash-export-label">Export{% if base_args %} (filtered){% endif %}:</span>
+      <a href="{{ url_for('export_cases_csv', **base_args) }}" class="dash-export-link">
+        <i class="fa-solid fa-file-csv"></i> CSV</a>
+      <a href="{{ url_for('export_cause_list', **base_args) }}" class="dash-export-link" target="_blank" rel="noopener">
+        <i class="fa-solid fa-file-pdf"></i> Cause list (PDF)</a>
+    </div>
   </div>
-  <p id="case-count" class="dash-count" aria-live="polite">Showing {{ cases | length }} of {{ cases | length }} cases</p>
   {% endif %}
 
   {% if cases %}
@@ -71,8 +100,7 @@
     {% for case in cases %}
     {% set doc_count = doc_counts.get(case.id, 0) %}
     <article class="case-card"
-             data-status="{{ case.status | lower }}"
-             data-search="{{ [case.title, case.client_name, case.client_phone, case.court_name, case.get('remarks'), case.get('stage')] | select | join(' ') | lower }}">
+             data-status="{{ case.status | lower }}">
 
       <header class="case-card-head">
         <h3 class="case-card-title">
@@ -168,7 +196,19 @@
     {% endfor %}
   </div>
 
-  <div id="case-no-match" class="empty-state" hidden>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Case pages">
+    {% if page > 1 %}
+    <a class="pager-btn" href="{{ url_for('dashboard', **dict(base_args, page=page - 1)) }}">&larr; Previous</a>
+    {% else %}<span class="pager-btn pager-disabled">&larr; Previous</span>{% endif %}
+    <span class="pager-info">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}
+    <a class="pager-btn" href="{{ url_for('dashboard', **dict(base_args, page=page + 1)) }}">Next &rarr;</a>
+    {% else %}<span class="pager-btn pager-disabled">Next &rarr;</span>{% endif %}
+  </nav>
+  {% endif %}
+  {% elif total %}
+  <div class="empty-state">
     <div class="empty-state-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
     <h3 class="empty-state-title">No matching cases</h3>
     <p class="empty-state-text">Nothing matches your search or filter. Try different words, or clear the filters to see all your cases.</p>
@@ -212,39 +252,9 @@
     });
   });
 
-  // Search + status filter (all cases are already on the page)
-  (function () {
-    var search = document.getElementById('case-search');
-    var status = document.getElementById('case-status');
-    if (!search || !status) return;
-    var clear   = document.getElementById('case-clear');
-    var count   = document.getElementById('case-count');
-    var noMatch = document.getElementById('case-no-match');
-    var rows    = Array.prototype.slice.call(document.querySelectorAll('.case-card'));
-
-    function apply() {
-      var q = search.value.trim().toLowerCase();
-      var s = status.value;
-      var shown = 0;
-      rows.forEach(function (row) {
-        var ok = (!s || row.getAttribute('data-status') === s) &&
-                 (!q || row.getAttribute('data-search').indexOf(q) !== -1);
-        row.hidden = !ok;
-        if (ok) shown += 1;
-      });
-      noMatch.hidden = shown !== 0;
-      clear.hidden = !(q || s);
-      count.textContent = 'Showing ' + shown + ' of ' + rows.length + ' cases';
-    }
-
-    search.addEventListener('input', apply);
-    status.addEventListener('change', apply);
-    clear.addEventListener('click', function () {
-      search.value = '';
-      status.value = '';
-      apply();
-      search.focus();
-    });
-  })();
+  // Dropdowns apply immediately; the search box applies on Enter / Search
+  document.querySelectorAll('.js-auto-submit').forEach(function (el) {
+    el.addEventListener('change', function () { el.form.submit(); });
+  });
 </script>
 {% endblock %}

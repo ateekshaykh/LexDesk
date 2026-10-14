@@ -7,7 +7,7 @@ import uuid
 import io
 from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
-                   url_for, session, flash, send_file, jsonify, abort, make_response, g)
+                   url_for, session, flash, send_file, jsonify, abort, make_response, g, Response)
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -702,6 +702,54 @@ def logout():
 #  DASHBOARD
 # ══════════════════════════════════════════════════════════════════════════════
 
+PAGE_SIZE = 12
+STATUSES  = ("Active", "Adjourned", "Pending", "Closed")
+SORTS = {
+    "hearing_asc":  "Hearing date (soonest first)",
+    "hearing_desc": "Hearing date (latest first)",
+    "title":        "Title (A–Z)",
+    "newest":       "Recently added",
+}
+
+
+def _case_view_args():
+    """Search / filter / sort choices from the query string, sanitised."""
+    status = request.args.get("status", "").strip()
+    sort   = request.args.get("sort", "").strip()
+    return {
+        "q":      request.args.get("q", "").strip()[:100],
+        "status": status if status in STATUSES else "",
+        "court":  request.args.get("court", "").strip()[:200],
+        "sort":   sort if sort in SORTS else "hearing_asc",
+    }
+
+
+def _filter_sort_cases(cases, f):
+    q = f["q"].lower()
+    out = []
+    for c in cases:
+        if f["status"] and c["status"] != f["status"]: continue
+        if f["court"] and (c.get("court_name") or "") != f["court"]: continue
+        if q:
+            hay = " ".join(str(c.get(k) or "") for k in
+                           ("title", "case_number", "client_name", "client_phone",
+                            "court_name", "stage", "remarks")).lower()
+            if q not in hay: continue
+        out.append(c)
+
+    sort = f["sort"]
+    if sort == "title":
+        out.sort(key=lambda c: (c["title"] or "").lower())
+    elif sort == "newest":
+        out.sort(key=lambda c: c.get("created_at") or "", reverse=True)
+    elif sort == "hearing_desc":
+        dated   = sorted((c for c in out if c.get("hearing_date")),
+                         key=lambda c: c["hearing_date"], reverse=True)
+        out = dated + [c for c in out if not c.get("hearing_date")]
+    # hearing_asc is the order the database already returns (undated last)
+    return out
+
+
 @app.route("/dashboard")
 def dashboard():
     if login_required(): return redirect(url_for("login"))
@@ -721,10 +769,95 @@ def dashboard():
     today_str      = local_now().strftime("%Y-%m-%d")
     doc_counts     = doc_count_by_case(lid)
 
-    return render_template("dashboard.html", lawyer=lawyer, cases=cases,
+    courts   = sorted({c["court_name"] for c in cases if c.get("court_name")},
+                      key=str.lower)
+    filters  = _case_view_args()
+    matching = _filter_sort_cases(cases, filters)
+    pages    = max(1, -(-len(matching) // PAGE_SIZE))
+    try:
+        page = min(max(int(request.args.get("page", 1)), 1), pages)
+    except ValueError:
+        page = 1
+    shown = matching[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+    # Query string for page links / exports: the current filters, no page number
+    base_args = {k: v for k, v in filters.items()
+                 if v and not (k == "sort" and v == "hearing_asc")}
+
+    return render_template("dashboard.html", lawyer=lawyer, cases=shown,
                            total=total, active=active, closed=closed,
                            upcoming=upcoming, reminders_sent=reminders_sent,
-                           today_str=today_str, doc_counts=doc_counts)
+                           today_str=today_str, doc_counts=doc_counts,
+                           filters=filters, courts=courts, statuses=STATUSES,
+                           sorts=SORTS, matching=len(matching), page=page,
+                           pages=pages, page_size=PAGE_SIZE, base_args=base_args)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  EXPORT  (respects the dashboard's search / filter / sort)
+# ══════════════════════════════════════════════════════════════════════════════
+
+CSV_COLUMNS = [
+    ("title", "Title"), ("case_number", "Case number"), ("fir_number", "FIR number"),
+    ("client_name", "Client"), ("client_phone", "Client phone"),
+    ("client_email", "Client email"), ("client_address", "Client address"),
+    ("client_fees", "Fees"), ("court_name", "Court"), ("court_number", "Court no."),
+    ("hearing_date", "Hearing date"), ("hearing_time", "Hearing time"),
+    ("prev_hearing_date", "Previous hearing date"), ("status", "Status"),
+    ("stage", "Stage"), ("remarks", "Remarks"), ("created_at", "Added on"),
+]
+
+
+def _csv_safe(value):
+    """Stop spreadsheet apps treating a text cell as a formula."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def _filtered_cases_for_export():
+    cases = load_cases_for_lawyer(session["lawyer_id"])
+    return _filter_sort_cases(cases, _case_view_args())
+
+
+@app.route("/export/cases.csv")
+def export_cases_csv():
+    if login_required(): return redirect(url_for("login"))
+    import csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([label for _, label in CSV_COLUMNS])
+    for c in _filtered_cases_for_export():
+        w.writerow([_csv_safe(c.get(key)) for key, _ in CSV_COLUMNS])
+    # BOM so Excel reads Hindi / other non-English names correctly
+    data = "\ufeff" + buf.getvalue()
+    fname = f"lexdesk-cases-{local_now().strftime('%Y-%m-%d')}.csv"
+    return Response(data, mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"',
+                             "Cache-Control": "no-store"})
+
+
+@app.route("/export/cause-list")
+def export_cause_list():
+    """A print-friendly list of hearings, grouped by date. Use Print → Save as PDF."""
+    if login_required(): return redirect(url_for("login"))
+    lawyer = get_current_lawyer()
+    cases  = [c for c in _filtered_cases_for_export() if c.get("hearing_date")]
+    only_upcoming = request.args.get("upcoming") == "1"
+    today_str = local_now().strftime("%Y-%m-%d")
+    if only_upcoming:
+        cases = [c for c in cases if c["hearing_date"] >= today_str]
+    cases.sort(key=lambda c: (c["hearing_date"], c.get("hearing_time") or "",
+                              (c.get("court_name") or "").lower()))
+    link_args = {k: v for k, v in request.args.items() if k != "upcoming"}
+    groups = {}
+    for c in cases:
+        groups.setdefault(c["hearing_date"], []).append(c)
+    resp = make_response(render_template(
+        "cause_list.html", lawyer=lawyer, groups=groups, count=len(cases),
+        today_str=today_str, only_upcoming=only_upcoming,
+        filters=_case_view_args(), link_args=link_args,
+        upcoming_args={**link_args, "upcoming": "1"}))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  CASE ROUTES
