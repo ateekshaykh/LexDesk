@@ -25,7 +25,7 @@
       {% endif %}
       <div>
         <div class="agent-status-title">
-          {% if cfg.reminders_enabled %}Service is Running{% else %}Service is Paused{% endif %}
+          {% if email_unverified %}Waiting for email verification{% elif cfg.reminders_enabled %}Service is Running{% else %}Service is Paused{% endif %}
         </div>
         <div class="agent-status-meta">
           Checks every hour &nbsp;·&nbsp;

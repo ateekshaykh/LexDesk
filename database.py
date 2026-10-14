@@ -90,6 +90,10 @@ def init_db():
     -- Older databases predate session_version; add it without touching data.
     ALTER TABLE lawyers ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
 
+    -- NULL = the email address has not been confirmed yet. Accounts that
+    -- existed before email verification start out unverified, on purpose.
+    ALTER TABLE lawyers ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+
     CREATE TABLE IF NOT EXISTS cases (
         id                   TEXT PRIMARY KEY,
         lawyer_id            TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
@@ -164,6 +168,18 @@ def init_db():
         value     TEXT,
         PRIMARY KEY (lawyer_id, key)
     );
+
+    -- Email verification links. Like password resets: only a hash of each token
+    -- is stored, and the address being confirmed is recorded with it.
+    CREATE TABLE IF NOT EXISTS email_verifications (
+        token_hash TEXT PRIMARY KEY,
+        lawyer_id  TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        email      TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at    TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_email_verifications_lawyer ON email_verifications (lawyer_id);
 
     -- "Forgot password" links. Only a hash of each token is stored, so a copy
     -- of the database can't be used to reset anyone's password.
@@ -709,6 +725,103 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
                 ))
     finally:
         conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  EMAIL VERIFICATION TOKENS
+# ══════════════════════════════════════════════════════════════════════════════
+
+def create_email_verification(lawyer_id: str, email: str, token_hash: str,
+                              valid_minutes: int):
+    """Store a new verification token. Any earlier link for this account stops
+    working, so only the newest email is valid."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE email_verifications SET used_at = now()
+                     WHERE lawyer_id = %s AND used_at IS NULL
+                """, (lawyer_id,))
+                cur.execute("""
+                    INSERT INTO email_verifications (token_hash, lawyer_id, email, expires_at)
+                    VALUES (%s, %s, %s, now() + make_interval(mins => %s))
+                """, (token_hash, lawyer_id, email, valid_minutes))
+                cur.execute("""
+                    DELETE FROM email_verifications
+                     WHERE expires_at < now() - interval '1 day'
+                """)
+    finally:
+        conn.close()
+
+
+def count_recent_email_verifications(lawyer_id: str, minutes: int) -> int:
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COUNT(*) AS n FROM email_verifications
+                 WHERE lawyer_id = %s AND created_at > now() - make_interval(mins => %s)
+            """, (lawyer_id, minutes))
+            return int(cur.fetchone()["n"])
+    finally:
+        conn.close()
+
+
+def find_valid_email_verification(token_hash: str):
+    """{'lawyer_id', 'email'} if the token is unused and unexpired, else None."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT lawyer_id, email FROM email_verifications
+                 WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+            """, (token_hash,))
+            return _row(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def consume_email_verification(token_hash: str):
+    """
+    Use the token up and mark the account's email verified, in one transaction.
+    Returns the lawyer's id, or None if the link was used, expired or unknown.
+    The address must still be the one the link was sent to.
+    """
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE email_verifications SET used_at = now()
+                     WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+                    RETURNING lawyer_id, email
+                """, (token_hash,))
+                row = cur.fetchone()
+                if not row:
+                    return None
+                cur.execute("""
+                    UPDATE lawyers SET email_verified_at = COALESCE(email_verified_at, now())
+                     WHERE id = %s AND email = %s
+                """, (row["lawyer_id"], row["email"]))
+                return row["lawyer_id"] if cur.rowcount else None
+    finally:
+        conn.close()
+
+
+def mark_email_verified(lawyer_id: str):
+    """Mark an account's email verified (used when a password-reset link, which
+    also proves the mailbox is theirs, has been followed)."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE lawyers SET email_verified_at = COALESCE(email_verified_at, now())
+                     WHERE id = %s
+                """, (lawyer_id,))
+    finally:
+        conn.close()
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  PASSWORD RESET TOKENS

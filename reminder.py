@@ -523,6 +523,12 @@ class HearingReminderService:
         self.results = []
         now = local_now()
 
+        # Reminders go out from our shared sender, so they only start once the
+        # lawyer has proved the email address is theirs. (Dry runs send nothing.)
+        if not self.dry_run and not self._lawyer().get("email_verified_at"):
+            return {"sent": 0, "skipped": 0, "failed": 0, "unverified": True,
+                    "reason": "Verify your email address to turn on reminders."}
+
         self.cfg["last_run"] = now.strftime("%Y-%m-%d %H:%M:%S")
         save_config(self.lawyer_id, self.cfg)
 
@@ -689,6 +695,8 @@ def run_all_reminders():
     summary = {}
     for lawyer in load_lawyers():
         lid = lawyer["id"]
+        if not lawyer.get("email_verified_at"):
+            continue                       # reminders wait until the email is verified
         try:
             if not load_config(lid).get("reminders_enabled", True):
                 continue

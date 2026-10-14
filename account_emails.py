@@ -1,7 +1,8 @@
 """
 account_emails.py — emails about a lawyer's own account
 ────────────────────────────────────────────────────────
-Password reset link, and the "your password was changed" notice. They go out
+Email verification link, password reset link, and the "your password was
+changed" notice. They go out
 through the same Brevo sender as the hearing reminders and use the same look
 as them (navy header, gold rule, paper background, no emoji or remote images).
 
@@ -120,6 +121,44 @@ def build_password_reset_email(name, link, valid_minutes):
     )
     footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
     return subject, _wrap(subject, "Reset your password", body, footer), plain
+
+
+def build_verification_email(name, link, valid_hours):
+    """Returns (subject, html_body, plain_body) for the 'confirm your email' email."""
+    name = _text(name, 100) or "there"
+    subject = "Verify your email for LexDesk"
+
+    plain = (
+        f"Hello {name},\n\n"
+        "Welcome to LexDesk. Please confirm that this is your email address by "
+        "opening this link:\n\n"
+        f"{link}\n\n"
+        f"The link works once and expires in {valid_hours} hours. Until you confirm, "
+        "hearing reminders to your clients stay switched off.\n\n"
+        "If you didn't create a LexDesk account, you can ignore this email.\n\n"
+        "(Sent by LexDesk. Replies to this message are not read.)"
+    )
+    button = (
+        f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 22px 0;">'
+        f'<tr><td style="background:{_NAVY};border-radius:8px;">'
+        f'<a href="{_esc(link)}" style="display:inline-block;padding:13px 26px;'
+        f"font-family:{_SANS};font-size:15px;font-weight:600;color:#ffffff;"
+        f'text-decoration:none;">Verify my email</a></td></tr></table>'
+    )
+    body = (
+        _p(f"Hello {_esc(name)},")
+        + _p("Welcome to LexDesk. Please confirm that this is your email address.", bottom=8)
+        + button
+        + _p(f"The link works once and expires in <strong style=\"color:{_INK};\">"
+             f"{int(valid_hours)} hours</strong>. Until you confirm, hearing reminders "
+             "to your clients stay switched off.", bottom=18)
+        + _p("If the button doesn't work, copy this address into your browser:", bottom=6)
+        + f'<p style="font-family:{_SANS};font-size:12px;color:{_MUTED};margin:0 0 22px 0;'
+          f'word-break:break-all;line-height:1.6;">{_esc(link)}</p>'
+        + _p("If you didn't create a LexDesk account, you can ignore this email.", bottom=0)
+    )
+    footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
+    return subject, _wrap(subject, "Confirm your email", body, footer), plain
 
 
 def build_password_changed_email(name, forgot_link, when_text):

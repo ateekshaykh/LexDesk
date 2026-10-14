@@ -7,7 +7,7 @@ import uuid
 import io
 from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
-                   url_for, session, flash, send_file, jsonify, abort, make_response)
+                   url_for, session, flash, send_file, jsonify, abort, make_response, g)
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -30,6 +30,8 @@ from database import (
     update_lawyer, update_lawyer_password, revoke_sessions,
     create_password_reset, count_recent_password_resets,
     find_valid_password_reset, consume_password_reset,
+    create_email_verification, count_recent_email_verifications,
+    find_valid_email_verification, consume_email_verification, mark_email_verified,
     # cases
     load_cases_for_lawyer, load_all_cases, get_case_by_id,
     insert_case, update_case, delete_case as db_delete_case,
@@ -45,7 +47,7 @@ from database import (
 )
 from reminder import run_reminders, run_scheduled_reminders, is_valid_email
 from account_emails import (build_password_reset_email, build_password_changed_email,
-                            send_account_email)
+                            build_verification_email, send_account_email)
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -190,6 +192,16 @@ def _initial_filter(full_name):
 
 
 @app.context_processor
+def inject_verification_state():
+    """Tells the templates when to show the 'verify your email' banner."""
+    lawyer = getattr(g, "lawyer", None)
+    unverified = (bool(lawyer) and not lawyer.get("email_verified_at")
+                  and request.endpoint != "verify_email")
+    return {"email_unverified": unverified,
+            "email_unverified_address": lawyer["email"] if unverified else ""}
+
+
+@app.context_processor
 def inject_password_rules():
     return {"min_password_length": MIN_PASSWORD_LENGTH}
 
@@ -223,6 +235,8 @@ def end_revoked_sessions():
     if not lawyer or lawyer["session_version"] != session.get("sv", 0):
         session.clear()
         flash("For your security you've been signed out. Please sign in again.", "error")
+        return
+    g.lawyer = lawyer          # reused by the templates (e.g. the verify-email banner)
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  AUTH ROUTES
@@ -370,7 +384,12 @@ def register():
             "registered_at":  local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         save_lawyer(new_lawyer)
-        flash(f"Account created for {name}! Please log in.", "success")
+        threading.Thread(target=_send_verification_email,
+                         args=(new_lawyer["id"], _public_base_url()),
+                         name="verify-email", daemon=True).start()
+        flash(f"Account created for {name}! We've emailed a link to {email} to verify "
+              "your address. You can sign in now; reminders switch on once you verify.",
+              "success")
         return redirect(url_for("login"))
 
     return render_template("register.html")
@@ -518,6 +537,7 @@ def reset_password(token):
             return redirect(url_for("forgot_password"))
         # Raising the session version signs the account out everywhere.
         update_lawyer_password(lawyer_id, generate_password_hash(new))
+        mark_email_verified(lawyer_id)      # the link only reached them by email
         threading.Thread(target=_send_password_changed_notice,
                          args=(lawyer_id, _public_base_url()),
                          name="password-changed-notice", daemon=True).start()
@@ -526,6 +546,86 @@ def reset_password(token):
         return redirect(url_for("login"))
 
     return _no_store(make_response(render_template("reset_password.html", token=token)))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  EMAIL VERIFICATION
+#  Sent when an account is created. Until the link is used the account works as
+#  normal, but reminder emails to clients stay off (see reminder.py), because they
+#  are sent from our shared sender. The link opens a page with a button rather than
+#  verifying on arrival, so mail scanners that pre-open links can't do it for us.
+# ══════════════════════════════════════════════════════════════════════════════
+
+VERIFY_LINK_HOURS   = 24
+VERIFY_MAX_PER_HOUR = 3         # verification emails per account per hour
+
+def _send_verification_email(lawyer_id, base_url):
+    """Background job: mail a fresh verification link, unless already verified."""
+    try:
+        lawyer = find_lawyer_by_id(lawyer_id)
+        if not lawyer or lawyer.get("email_verified_at"):
+            return
+        if count_recent_email_verifications(lawyer_id, 60) >= VERIFY_MAX_PER_HOUR:
+            print("[Email verification] hourly limit reached for an account; no email sent.",
+                  flush=True)
+            return
+        token = secrets.token_urlsafe(32)
+        create_email_verification(lawyer_id, lawyer["email"], _hash_token(token),
+                                  VERIFY_LINK_HOURS * 60)
+        link = f"{base_url}/verify-email/{token}"
+        result = send_account_email(
+            lawyer, *build_verification_email(lawyer["name"], link, VERIFY_LINK_HOURS))
+        if not result.get("success"):
+            print(f"[Email verification] email not sent: {result.get('error', 'unknown error')}",
+                  flush=True)
+    except Exception as e:
+        print(f"[Email verification] failed: {e}", flush=True)
+
+def _back_or_dashboard():
+    """Back to the page the visitor came from (our own pages only)."""
+    ref = request.referrer or ""
+    return redirect(ref if ref.startswith(request.host_url) else url_for("dashboard"))
+
+
+@app.route("/verify-email/<token>", methods=["GET", "POST"])
+@limiter.limit("20 per hour", methods=["POST"])
+def verify_email(token):
+    signed_in = "lawyer_id" in session
+    token_hash = _hash_token(token) if len(token) <= 100 else None
+    record = find_valid_email_verification(token_hash) if token_hash else None
+    if record and request.method == "POST":
+        if consume_email_verification(token_hash):
+            flash("Thank you, your email address is verified. Reminders can now be sent.",
+                  "success")
+            return redirect(url_for("dashboard") if signed_in else url_for("login"))
+        record = None
+    if not record:
+        flash("That verification link has expired or was already used. " +
+              ("Use the Resend email button at the top of the page to get a new one." if signed_in
+               else "Sign in and we'll offer to send you a new one."), "error")
+        return redirect(url_for("dashboard") if signed_in else url_for("login"))
+    return _no_store(make_response(
+        render_template("verify_email.html", token=token, email=record["email"])))
+
+
+@app.route("/verify-email/resend", methods=["POST"])
+@limiter.limit("5 per hour")
+def resend_verification():
+    if login_required(): return redirect(url_for("login"))
+    lawyer = get_current_lawyer()
+    if not lawyer or lawyer.get("email_verified_at"):
+        flash("Your email address is already verified.", "success")
+        return _back_or_dashboard()
+    if count_recent_email_verifications(lawyer["id"], 60) >= VERIFY_MAX_PER_HOUR:
+        flash("We've already sent you a few emails in the last hour. Please check your "
+              "inbox and spam folder, or try again a little later.", "error")
+        return _back_or_dashboard()
+    threading.Thread(target=_send_verification_email,
+                     args=(lawyer["id"], _public_base_url()),
+                     name="verify-email", daemon=True).start()
+    flash(f"We've sent a new verification link to {lawyer['email']}. "
+          "Check your spam folder if it doesn't arrive.", "success")
+    return _back_or_dashboard()
 
 
 @app.route("/logout", methods=["POST"])
@@ -822,6 +922,9 @@ def reminders_run_now():
     # Only the signed-in lawyer's own cases are checked and emailed.
     result = run_reminders(session["lawyer_id"], dry_run=dry)
     mode   = "Dry run" if dry else "Live run"
+    if result.get("unverified"):
+        flash(result["reason"], "error")
+        return redirect(url_for("reminders_dashboard"))
     flash(f"{mode} complete — Sent: {result['sent']}, "
           f"Skipped: {result['skipped']}, Failed: {result['failed']}", "success")
     return redirect(url_for("reminders_dashboard"))
