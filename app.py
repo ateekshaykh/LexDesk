@@ -1,9 +1,11 @@
 import os
+import hmac
+import threading
 import uuid
 import io
 from datetime import datetime
 from flask import (Flask, render_template, request, redirect,
-                   url_for, session, flash, send_file)
+                   url_for, session, flash, send_file, jsonify, abort)
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -20,7 +22,7 @@ load_dotenv()
 
 # ── Database layer (replaces all JSON file helpers) ───────────────────────────
 from database import (
-    init_db,
+    init_db, get_conn,
     # lawyers
     load_lawyers, save_lawyer, find_lawyer_by_email, find_lawyer_by_id,
     update_lawyer, update_lawyer_password, revoke_sessions,
@@ -37,7 +39,7 @@ from database import (
     load_config, save_config,
     hash_plaintext_passwords,
 )
-from reminder import run_reminders, run_all_reminders, is_valid_email
+from reminder import run_reminders, run_scheduled_reminders, is_valid_email
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -146,9 +148,8 @@ scheduler = BackgroundScheduler(daemon=True)
 
 def scheduled_reminder_run():
     # Each lawyer is run with their own settings; one who paused theirs is skipped.
-    print(f"[Reminder] Scheduled run at {local_now().strftime('%H:%M:%S')}")
-    results = run_all_reminders()
-    print(f"[Reminder] Ran for {len(results)} lawyer(s): {results}")
+    # Only works while the app is awake; the external trigger below covers sleep.
+    run_scheduled_reminders("scheduler")
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
 scheduler.start()
@@ -268,6 +269,53 @@ def server_error(e):
     return _error_page(500, "Something went wrong on our side",
                        "We couldn't finish that. Please try again in a moment. If it keeps "
                        "happening, your information is safe and you can come back later.")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  HEALTH CHECK & EXTERNAL REMINDER TRIGGER
+#  On free hosting the app sleeps when idle, and a sleeping app cannot run its own
+#  hourly scheduler. An outside timer (the GitHub Actions workflow in
+#  .github/workflows/reminders.yml) wakes the app via /health and then asks it to
+#  run the reminders. Both need no login; the trigger needs CRON_SECRET.
+# ══════════════════════════════════════════════════════════════════════════════
+
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
+if not CRON_SECRET:
+    print("[Reminder] CRON_SECRET is not set: the external trigger is off, so "
+          "reminders only run while the app happens to be awake.", flush=True)
+
+@app.route("/health")
+@limiter.limit("60 per minute")
+def health():
+    """Cheap 'is the app up' check. Add ?db=1 to also check the database."""
+    if request.args.get("db") == "1":
+        try:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+            finally:
+                conn.close()
+        except Exception:
+            return jsonify(status="degraded", database="unreachable"), 503
+        return jsonify(status="ok", database="ok")
+    return jsonify(status="ok")
+
+
+@app.route("/internal/run-reminders", methods=["POST"])
+@csrf.exempt                       # called by a script, authenticated by the secret
+@limiter.limit("30 per hour")
+def internal_run_reminders():
+    if not CRON_SECRET:
+        abort(404)                 # trigger is switched off
+    supplied = request.headers.get("Authorization", "")
+    if not hmac.compare_digest(supplied.encode(), f"Bearer {CRON_SECRET}".encode()):
+        return jsonify(error="unauthorized"), 401
+    # Run in the background and answer straight away: a long run must not hold
+    # up the web server, and the caller doesn't need to wait for it.
+    threading.Thread(target=run_scheduled_reminders, args=("external trigger",),
+                     name="reminders-external", daemon=True).start()
+    return jsonify(status="started"), 202
 
 
 @app.route("/")

@@ -164,6 +164,14 @@ def init_db():
         value     TEXT,
         PRIMARY KEY (lawyer_id, key)
     );
+
+    -- One row per background job, so the in-app scheduler and the external
+    -- hourly trigger never run the same job at the same time or twice an hour.
+    CREATE TABLE IF NOT EXISTS job_lock (
+        name         TEXT PRIMARY KEY,
+        locked_until TIMESTAMPTZ,
+        last_started TIMESTAMPTZ
+    );
     """
     # Startup only: retry for up to ~1 minute so a cold/newly-provisioned
     # Render database has time to become resolvable before we give up.
@@ -690,6 +698,45 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
                 ))
     finally:
         conn.close()
+
+def acquire_job_lock(name: str, hold_seconds: int, min_gap_seconds: int) -> bool:
+    """
+    Claim a job for this caller. Returns False if another run holds it, or the
+    job already started within the last `min_gap_seconds`.
+
+    One atomic statement, so it is safe when two processes ask at once. It does
+    not use session advisory locks, which don't work through Neon's pooler.
+    """
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO job_lock (name, locked_until, last_started)
+                    VALUES (%s, now() + make_interval(secs => %s), now())
+                    ON CONFLICT (name) DO UPDATE
+                       SET locked_until = EXCLUDED.locked_until,
+                           last_started = EXCLUDED.last_started
+                     WHERE job_lock.locked_until < now()
+                       AND job_lock.last_started < now() - make_interval(secs => %s)
+                    RETURNING name
+                """, (name, hold_seconds, min_gap_seconds))
+                return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
+def release_job_lock(name: str):
+    """Let the next run start once its minimum gap has passed."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE job_lock SET locked_until = now() WHERE name = %s",
+                            (name,))
+    finally:
+        conn.close()
+
 
 def count_emails_sent_today(lawyer_id: str, since: str) -> int:
     """How many reminder emails this lawyer has sent since `since`

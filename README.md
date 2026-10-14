@@ -143,6 +143,25 @@ https://lexdesk.onrender.com
 ```
 (or your custom domain if you add one)
 
+### Step 6 — Keep reminders reliable on the free plan
+Render's free web service goes to sleep after about 15 minutes without visitors,
+and a sleeping app cannot run its own hourly reminder scheduler. The repo includes
+a GitHub Actions workflow (`.github/workflows/reminders.yml`) that wakes the app
+every hour and tells it to run the reminders. Set it up once:
+
+1. Make up a long random string, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+2. In Render → your service → **Environment**, add `CRON_SECRET` = that string.
+3. In GitHub → your repo → **Settings → Secrets and variables → Actions**, add two
+   repository secrets: `CRON_SECRET` (the same string) and `APP_URL`
+   (e.g. `https://lexdesk-s71e.onrender.com`).
+4. In the repo's **Actions** tab, open "Hourly reminders" and use **Run workflow**
+   once to test it. A green run means the trigger works.
+
+The app only runs one reminder pass per hour, however many things ask for one.
+`/health` is a public "is it up" check (add `?db=1` to include the database).
+GitHub pauses scheduled workflows in a repo with no activity for 60 days; if that
+happens, re-enable it from the Actions tab.
+
 ---
 
 ## 🔑 Environment Variables Reference
@@ -155,6 +174,7 @@ https://lexdesk.onrender.com
 | `BREVO_SENDER_EMAIL` | Verified sender in Brevo | Yes |
 | `BREVO_SENDER_NAME` | Any display name | No (defaults to "LexDesk Reminders") |
 | `APP_TIMEZONE` | IANA name such as `Asia/Kolkata` or `Europe/London` | No (defaults to `Asia/Kolkata`) |
+| `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |
 
 ---
 

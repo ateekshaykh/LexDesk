@@ -34,6 +34,8 @@ from database import (
     load_lawyers,
     load_cases_for_lawyer,
     find_lawyer_by_id,
+    acquire_job_lock,
+    release_job_lock,
     set_reminder_sent,
     set_second_reminder_sent,
     append_reminder_log,
@@ -694,3 +696,39 @@ def run_all_reminders():
         except Exception as e:
             print(f"[Reminder] Run failed for lawyer {lid}: {e}", flush=True)
     return summary
+
+
+# The hourly run is started from two places: the scheduler inside the app, and
+# an external trigger (see /internal/run-reminders). Free hosting puts the app
+# to sleep when idle, and a sleeping app can't run its own scheduler, so the
+# external trigger is what makes reminders reliable. Whichever asks first
+# runs; the other is turned away.
+_RUN_GAP_SECONDS  = 50 * 60     # at most one automatic run per ~hour
+_RUN_HOLD_SECONDS = 15 * 60     # a crashed run frees the lock after this
+
+def run_scheduled_reminders(source="scheduler"):
+    """Run everyone's reminders unless one is already running or ran this hour.
+    Returns the per-lawyer summary, or None if it was skipped."""
+    try:
+        got_it = acquire_job_lock("reminders", _RUN_HOLD_SECONDS, _RUN_GAP_SECONDS)
+    except Exception as e:                     # can't tell if it is safe: don't run
+        print(f"[Reminder] {source}: could not check the run lock ({e}); not running.",
+              flush=True)
+        return None
+    if not got_it:
+        print(f"[Reminder] {source}: skipped (a run is active, or one started "
+              f"within the last {_RUN_GAP_SECONDS // 60} minutes).", flush=True)
+        return None
+    try:
+        print(f"[Reminder] {source}: run started at "
+              f"{local_now().strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
+        summary = run_all_reminders()
+        print(f"[Reminder] {source}: finished, ran for {len(summary)} lawyer(s).",
+              flush=True)
+        return summary
+    finally:
+        try:
+            release_job_lock("reminders")
+        except Exception as e:
+            print(f"[Reminder] could not release the run lock ({e}); "
+                  f"it expires on its own.", flush=True)

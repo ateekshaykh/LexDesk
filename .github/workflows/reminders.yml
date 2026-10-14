@@ -1,0 +1,55 @@
+# Hourly trigger for the hearing reminders.
+#
+# Why this exists: on Render's free plan the web app goes to sleep after ~15
+# minutes without visitors, and a sleeping app can't run its own hourly
+# scheduler. This workflow wakes the app and tells it to run the reminders.
+# The app guards against double runs, so it is harmless if the app's own
+# scheduler also fires.
+#
+# One-time setup (repo → Settings → Secrets and variables → Actions → New secret):
+#   APP_URL      the app's address, e.g. https://lexdesk-s71e.onrender.com
+#   CRON_SECRET  a long random string; set the SAME value as the CRON_SECRET
+#                environment variable on Render.
+#
+# Note: GitHub pauses scheduled workflows in a repository with no activity for
+# 60 days. If that happens, re-enable it from the Actions tab.
+
+name: Hourly reminders
+
+on:
+  schedule:
+    - cron: "7 * * * *"      # minute 7 of every hour (UTC)
+  workflow_dispatch:         # lets you run it by hand from the Actions tab
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the app and start the reminder run
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::Add the APP_URL and CRON_SECRET repository secrets (see the comments at the top of this file)."
+            exit 1
+          fi
+          APP_URL="${APP_URL%/}"
+
+          # A sleeping free-tier app can take a minute or two to start, so retry.
+          echo "Waking the app..."
+          curl --fail --silent --show-error \
+               --retry 10 --retry-delay 15 --retry-all-errors --retry-connrefused \
+               --max-time 90 "$APP_URL/health" > /dev/null
+
+          echo "Starting the reminder run..."
+          curl --fail --silent --show-error \
+               --retry 3 --retry-delay 10 --retry-all-errors \
+               --max-time 60 -X POST \
+               -H "Authorization: Bearer $CRON_SECRET" \
+               "$APP_URL/internal/run-reminders"
+          echo
