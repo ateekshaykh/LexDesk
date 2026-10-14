@@ -144,7 +144,7 @@
       will be sent to your clients. Download your data first if you want to keep a copy.
     </p>
     <form method="POST" action="{{ url_for('delete_my_account') }}" novalidate
-          onsubmit="return confirm('Permanently delete your account and all its data? This cannot be undone.');">
+          data-confirm="Permanently delete your account and all its data? This cannot be undone.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="form-row">
         <div class="form-group">

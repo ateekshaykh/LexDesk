@@ -259,7 +259,7 @@
           <time>{{ ev.created_at[:16] }}</time>
           {% if ev.kind == 'note' %}
           <form method="POST" action="{{ url_for('delete_case_note_route', case_id=case.id, event_id=ev.id) }}"
-                class="history-delete" onsubmit="return confirm('Delete this note?');">
+                class="history-delete" data-confirm="Delete this note?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <button type="submit" class="action-btn danger" title="Delete note" aria-label="Delete note"><i class="fa-solid fa-trash"></i></button>
           </form>
@@ -283,7 +283,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
   document.querySelector('.js-cd-delete').addEventListener('click', function () {
     if (confirm('Delete this case and ALL its documents?\nThis cannot be undone.')) {
       var form = document.getElementById('cd-delete-form');

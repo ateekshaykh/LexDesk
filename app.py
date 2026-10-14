@@ -5,7 +5,8 @@ import secrets
 import threading
 import uuid
 import io
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 from flask import (Flask, render_template, request, redirect,
                    url_for, session, flash, send_file, jsonify, abort, make_response, g, Response)
 from werkzeug.utils import secure_filename
@@ -74,6 +75,13 @@ app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "1") != "0"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
+
+# Staying signed in. Without "Keep me signed in" the login ends when the browser
+# closes, and also after SESSION_IDLE_MINUTES without any activity (a shared or
+# forgotten computer). With it, the login lasts REMEMBER_DAYS days from the last visit.
+SESSION_IDLE_MINUTES = int(os.environ.get("SESSION_IDLE_MINUTES", "120"))
+REMEMBER_DAYS        = 30
+app.permanent_session_lifetime = timedelta(days=REMEMBER_DAYS)
 # Every POST must carry the per-session token from csrf_token() (see the forms
 # in templates/). The token lasts as long as the login session, so a form left
 # open for hours still submits.
@@ -102,27 +110,41 @@ def _login_account_key():
 
 # ── Security headers ──────────────────────────────────────────────────────────
 # Where the app loads things from: our own files, plus Font Awesome (cdnjs) and
-# the Google Fonts stylesheet/files. Pages use inline <script>/<style> blocks, so
-# those are allowed ('unsafe-inline'); the CSP therefore does not replace output
-# escaping, but it does stop framing, plugins, <base> tampering and forms that
-# post to other sites.
-_CSP = "; ".join([
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
-    "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com",
-    "img-src 'self'",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-])
+# the Google Fonts stylesheet/files. Scripts and <style> blocks run only if they
+# carry this request's one-time nonce, so injected markup cannot run script even
+# if output escaping were ever missed. Inline style="" attributes are still
+# allowed: they cannot run code.
+def _csp_nonce():
+    if "csp_nonce" not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
+
+
+@app.context_processor
+def inject_csp_nonce():
+    return {"csp_nonce": _csp_nonce()}
+
+
+def _csp():
+    n = _csp_nonce()
+    return "; ".join([
+        "default-src 'self'",
+        f"script-src 'self' 'nonce-{n}'",
+        f"style-src 'self' 'nonce-{n}' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+        "style-src-attr 'unsafe-inline'",
+        "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com",
+        "img-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
 
 @app.after_request
 def add_security_headers(response):
     h = response.headers
-    h.setdefault("Content-Security-Policy", _CSP)
+    h.setdefault("Content-Security-Policy", _csp())
     h.setdefault("X-Content-Type-Options", "nosniff")       # never guess a file's type
     h.setdefault("X-Frame-Options", "DENY")                 # clickjacking (older browsers)
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -136,6 +158,33 @@ MIN_PASSWORD_LENGTH = 8
 # ── Upload config ─────────────────────────────────────────────────────────────
 ALLOWED_EXTENSIONS = {"pdf","png","jpg","jpeg","gif","webp","doc","docx"}
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024   # 10 MB
+
+def content_matches_extension(ext, data):
+    """Does the file's real content (its first bytes) match what its extension
+    claims? Stops e.g. a script or executable renamed to .pdf."""
+    if ext == "pdf":
+        return data[:5] == b"%PDF-"
+    if ext == "png":
+        return data[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    if ext in ("jpg", "jpeg"):
+        return data[:3] == bytes([0xFF, 0xD8, 0xFF])
+    if ext == "gif":
+        return data[:6] in (b"GIF87a", b"GIF89a")
+    if ext == "webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if ext == "doc":                                   # old Word: OLE2 container
+        return data[:8] == bytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+    if ext == "docx":                                  # a zip that holds a Word document
+        if data[:4] != b"PK" + bytes([3, 4]):
+            return False
+        try:
+            import zipfile
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                return "word/document.xml" in z.namelist()
+        except Exception:
+            return False
+    return False
+
 
 def allowed_file(f):
     return "." in f and f.rsplit(".",1)[1].lower() in ALLOWED_EXTENSIONS
@@ -260,6 +309,16 @@ def end_revoked_sessions():
     lid = session.get("lawyer_id")
     if not lid:
         return
+    now = int(time.time())
+    if not session.get("remember"):
+        idle = now - session.get("seen", now)       # logins from before this check: not idle
+        if idle > SESSION_IDLE_MINUTES * 60:
+            session.clear()
+            flash("You were signed out because you were away for a while. "
+                  "Please sign in again.", "error")
+            return
+    if now - session.get("seen", 0) > 30:           # don't rewrite the cookie on every request
+        session["seen"] = now
     lawyer = find_lawyer_by_id(lid)
     # Sessions created before this check existed carry no version: treat as 0.
     if not lawyer or lawyer["session_version"] != session.get("sv", 0):
@@ -514,6 +573,11 @@ def login():
 
         stored   = lawyer["password"] if lawyer else _DUMMY_HASH
         if check_password_hash(stored, password) and lawyer:
+            remember = request.form.get("remember") == "1"
+            session.clear()                       # fresh session: no carry-over from before sign-in
+            session.permanent    = remember
+            session["remember"]  = remember
+            session["seen"]      = int(time.time())
             session["lawyer_id"] = lawyer["id"]
             session["lawyer"]    = lawyer["name"]
             session["sv"]        = lawyer["session_version"]
@@ -1126,6 +1190,10 @@ def case_documents(case_id):
         orig_name   = secure_filename(file.filename)
         stored_name = f"{case_id}_{uuid.uuid4().hex[:8]}.{ext}"
         file_bytes  = file.read()
+        if not content_matches_extension(ext, file_bytes):
+            flash(f"'{orig_name}' doesn't look like a real .{ext} file, so it wasn't "
+                  "uploaded. Check that the file isn't damaged or renamed.", "error")
+            return redirect(url_for("case_documents", case_id=case_id))
 
         doc = {
             "id":          str(uuid.uuid4())[:8],

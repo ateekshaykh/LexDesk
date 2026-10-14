@@ -21,7 +21,7 @@
     localStorage and sets data-theme on <html> immediately.
     Must be inline in <head>, not in an external file.
   -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       try {
         var saved = localStorage.getItem('lexdesk-theme');
@@ -197,7 +197,7 @@
   </dialog>
 
   <!-- ── Modal behaviour ─────────────────────────────────────────────────── -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       var dialog = document.getElementById('howto-modal');
       var opener = document.getElementById('howto-open');
@@ -216,7 +216,7 @@
   </script>
 
   <!-- ── Navbar date (uses the visitor's own timezone) ──────────────────── -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       var el = document.getElementById('nav-date');
       if (!el) return;
@@ -233,8 +233,25 @@
   </script>
   {% endblock %}
 
+  <!-- ── Confirm prompts, click-through and back buttons (no inline handlers) ── -->
+  <script nonce="{{ csp_nonce }}">
+    (function () {
+      document.addEventListener('submit', function (e) {
+        var msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
+        if (msg && !window.confirm(msg)) e.preventDefault();
+      });
+      document.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('[data-click-target],[data-history-back]') : null;
+        if (!t) return;
+        if (t.hasAttribute('data-history-back')) { history.back(); return; }
+        var el = document.getElementById(t.getAttribute('data-click-target'));
+        if (el) el.click();
+      });
+    })();
+  </script>
+
   <!-- ── Theme toggle script ─────────────────────────────────────────────── -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       var btn = document.getElementById('theme-toggle');
       if (!btn) return;
@@ -264,7 +281,7 @@
   </script>
 
   <!-- ── Avatar dropdown (Profile / Logout) ──────────────────────────────── -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       var btn  = document.getElementById('avatar-btn');
       var menu = document.getElementById('avatar-menu');

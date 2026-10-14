@@ -237,7 +237,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
   // Stat card — navigate on click using data-href (no Jinja inside onclick)
   document.querySelectorAll('.stat-card-link').forEach(function (card) {
     card.addEventListener('click', function () {

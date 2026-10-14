@@ -93,7 +93,7 @@
             </button>
           </form>
           <form method="POST" action="{{ url_for('reminders_run_now') }}"
-                onsubmit="return confirm('This will send REAL emails to clients. Continue?');">
+                data-confirm="This will send REAL emails to clients. Continue?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="dry_run" value="0" />
             <button type="submit" class="btn-apple btn-primary-apple btn-sm">

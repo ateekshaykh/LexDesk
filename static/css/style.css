@@ -1519,3 +1519,7 @@ button[disabled].btn-apple { opacity: 0.5; cursor: not-allowed; }
 .history-delete { margin-left: auto; }
 .history-text { margin: .2rem 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .history-empty { font-size: 13px; color: var(--text-tertiary); margin: 0; }
+
+/* ── Sign-in: keep me signed in ── */
+.remember-row { display: flex; align-items: center; gap: .55rem; font-size: 13.5px; margin: .25rem 0 0; cursor: pointer; }
+.remember-row input { width: 16px; height: 16px; margin: 0; }

@@ -37,7 +37,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <!-- Drop Zone -->
-      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="drop-zone" id="drop-zone" data-click-target="file-input">
         <div class="drop-zone-icon"><i class="fa-solid fa-folder-open"></i></div>
         <div class="drop-zone-text">Click to browse or drag & drop a file here</div>
         <div class="drop-zone-sub">PDF, PNG, JPG, WEBP, DOC, DOCX — max 10 MB</div>
@@ -109,7 +109,7 @@
           <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
              class="action-btn" title="Download"><i class="fa-solid fa-download"></i></a>
           <form method="POST" action="{{ url_for('delete_doc', doc_id=doc.id) }}"
-                onsubmit="return confirm('Delete \'{{ doc.orig_name }}\'? This cannot be undone.');"
+                data-confirm="Delete '{{ doc.orig_name }}'? This cannot be undone."
                 style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <button type="submit" class="action-btn danger" title="Delete"><i class="fa-solid fa-trash"></i></button>
@@ -132,7 +132,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
   // ── Drop Zone Behaviour ────────────────────────────────────────────────
   const zone      = document.getElementById('drop-zone');
   const input     = document.getElementById('file-input');

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cause list — LexDesk</title>
-  <style>
+  <style nonce="{{ csp_nonce }}">
     * { box-sizing: border-box; }
     body { font: 13px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111; margin: 0; padding: 24px; background: #fff; }
     .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; }
@@ -28,7 +28,7 @@
 </head>
 <body>
   <div class="bar">
-    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" id="print-btn">Print / Save as PDF</button>
     <a href="{{ url_for('dashboard') }}">Back to dashboard</a>
     {% if only_upcoming %}
     <a href="{{ url_for('export_cause_list', **link_args) }}">Include past hearings</a>
@@ -68,5 +68,8 @@
   {% else %}
     <p class="empty">No hearings to list.</p>
   {% endif %}
+  <script nonce="{{ csp_nonce }}">
+    document.getElementById('print-btn').addEventListener('click', function () { window.print(); });
+  </script>
 </body>
 </html>
