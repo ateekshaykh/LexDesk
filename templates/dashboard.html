@@ -108,6 +108,12 @@
         </h3>
         <span class="status-badge status-{{ case.status | lower }}">{{ case.status }}</span>
       </header>
+      {% if email_problems.get(case.id) %}
+      <a href="{{ url_for('view_case', case_id=case.id) }}" class="email-flag"
+         title="{{ email_problem_text.get(email_problems[case.id].event, '') }}">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Client email failed
+      </a>
+      {% endif %}
 
       <dl class="case-facts">
         <div class="case-fact">

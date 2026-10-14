@@ -37,6 +37,9 @@ from database import (
     insert_case, update_case, delete_case as db_delete_case,
     set_reminder_sent, set_second_reminder_sent,
     reset_reminder_flags, doc_count_by_case,
+    # case history + email delivery reports
+    add_case_event, case_events_for, delete_case_note,
+    record_email_event, email_problems, BAD_EMAIL_EVENTS,
     # documents
     docs_for_case, get_doc_by_id, get_doc_bytes,
     storage_used_bytes, insert_doc_within_quota,
@@ -361,6 +364,40 @@ def internal_run_reminders():
     threading.Thread(target=run_scheduled_reminders, args=("external trigger",),
                      name="reminders-external", daemon=True).start()
     return jsonify(status="started"), 202
+
+
+BREVO_WEBHOOK_SECRET = os.environ.get("BREVO_WEBHOOK_SECRET", "")
+
+
+@app.route("/webhooks/brevo", methods=["POST"])
+@csrf.exempt                       # called by Brevo, authenticated by the secret
+@limiter.limit("300 per minute")
+def brevo_webhook():
+    """Delivery reports (bounces, blocks, ...) for the reminder emails we send.
+    Switched off until BREVO_WEBHOOK_SECRET is set. Brevo should send it as a
+    Bearer token (Authorization header); '?secret=' in the URL also works."""
+    if not BREVO_WEBHOOK_SECRET:
+        abort(404)
+    supplied = request.headers.get("Authorization", "")
+    if supplied.lower().startswith("bearer "):
+        supplied = supplied[7:]
+    else:
+        supplied = request.args.get("secret", "")
+    if not hmac.compare_digest(supplied.encode(), BREVO_WEBHOOK_SECRET.encode()):
+        return jsonify(error="unauthorized"), 401
+
+    payload = request.get_json(silent=True)
+    items = payload if isinstance(payload, list) else [payload]
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        try:
+            record_email_event(item.get("message-id"), str(item.get("event", "")).lower(),
+                               str(item.get("email", "")), item.get("reason"),
+                               str(item.get("date", ""))[:40])
+        except Exception as e:                       # never make Brevo retry forever
+            print(f"[Brevo webhook] could not record an event: {e}")
+    return jsonify(status="ok")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -768,6 +805,7 @@ def dashboard():
     reminders_sent = sum(1 for c in cases if c.get("reminder_sent"))
     today_str      = local_now().strftime("%Y-%m-%d")
     doc_counts     = doc_count_by_case(lid)
+    problems       = email_problems(lid)
 
     courts   = sorted({c["court_name"] for c in cases if c.get("court_name")},
                       key=str.lower)
@@ -789,7 +827,8 @@ def dashboard():
                            today_str=today_str, doc_counts=doc_counts,
                            filters=filters, courts=courts, statuses=STATUSES,
                            sorts=SORTS, matching=len(matching), page=page,
-                           pages=pages, page_size=PAGE_SIZE, base_args=base_args)
+                           pages=pages, page_size=PAGE_SIZE, base_args=base_args,
+                           email_problems=problems, email_problem_text=BAD_EMAIL_EVENTS)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -914,6 +953,7 @@ def add_case():
             "created_at":            local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         insert_case(new_case)
+        add_case_event(new_case["id"], session["lawyer_id"], "created", "Case added.")
         flash(f"Case '{title}' added successfully.", "success")
         return redirect(url_for("dashboard"))
 
@@ -929,7 +969,62 @@ def view_case(case_id):
         flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
     return render_template("case_detail.html",
-                           case=case, documents=docs_for_case(case_id, lid))
+                           case=case, documents=docs_for_case(case_id, lid),
+                           history=case_events_for(case_id, lid),
+                           email_problem=email_problems(lid, case_id).get(case_id),
+                           email_problem_text=BAD_EMAIL_EVENTS)
+
+
+def _describe_case_changes(old, new):
+    """History lines for what an edit changed: (kind, summary) pairs."""
+    def val(case, key):
+        return (case.get(key) or "").strip()
+
+    def change(label, key, kind):
+        before, after = val(old, key), val(new, key)
+        if before == after:
+            return None
+        if before and after:
+            return (kind, f"{label} changed from {before} to {after}.")
+        if after:
+            return (kind, f"{label} set to {after}.")
+        return (kind, f"{label} cleared (was {before}).")
+
+    changes = [
+        change("Hearing date", "hearing_date", "hearing"),
+        change("Hearing time", "hearing_time", "hearing"),
+        change("Status", "status", "status"),
+        change("Stage", "stage", "stage"),
+        change("Court", "court_name", "court"),
+        change("Court number", "court_number", "court"),
+        change("Client email", "client_email", "client"),
+    ]
+    return [c for c in changes if c]
+
+
+@app.route("/cases/<case_id>/notes", methods=["POST"])
+def add_case_note(case_id):
+    if login_required(): return redirect(url_for("login"))
+    lid = session["lawyer_id"]
+    if not get_case_by_id(case_id, lid):
+        flash("We couldn't find that case. It may have been deleted.", "error")
+        return redirect(url_for("dashboard"))
+    note = request.form.get("note", "").strip()
+    if not note:
+        flash("Write something before adding a note.", "error")
+    elif len(note) > 1000:
+        flash("Notes can be up to 1000 characters.", "error")
+    else:
+        add_case_event(case_id, lid, "note", note)
+        flash("Note added to the case history.", "success")
+    return redirect(url_for("view_case", case_id=case_id) + "#history")
+
+
+@app.route("/cases/<case_id>/notes/<int:event_id>/delete", methods=["POST"])
+def delete_case_note_route(case_id, event_id):
+    if login_required(): return redirect(url_for("login"))
+    delete_case_note(event_id, case_id, session["lawyer_id"])
+    return redirect(url_for("view_case", case_id=case_id) + "#history")
 
 
 @app.route("/cases/<case_id>/edit", methods=["GET","POST"])
@@ -968,6 +1063,8 @@ def edit_case(case_id):
         if not update_case(updated, lid):
             flash("We couldn't find that case. It may have been deleted.", "error")
             return redirect(url_for("dashboard"))
+        for kind, summary in _describe_case_changes(case, updated):
+            add_case_event(case_id, lid, kind, summary)
         flash("Case updated successfully.", "success")
         return redirect(url_for("view_case", case_id=case_id))
 

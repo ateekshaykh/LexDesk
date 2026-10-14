@@ -181,6 +181,7 @@ happens, re-enable it from the Actions tab.
 | `MAX_STORAGE_MB_PER_LAWYER` | Uploaded-file allowance per lawyer, in MB | No (defaults to 100) |
 | `MAX_STORAGE_MB_TOTAL` | Budget for all uploaded files together, in MB. Files are stored in the database, so keep this comfortably below your database plan's size limit (Neon free is 512 MB) | No (defaults to 350) |
 | `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |
+| `BREVO_WEBHOOK_SECRET` | A long random string you make up. Switches on bounce tracking: in Brevo → Transactional → Settings → Webhook, add `https://YOUR-APP/webhooks/brevo`, tick *Hard bounce, Soft bounce, Blocked, Invalid email, Error, Spam, Delivered*, and send the same string as a Bearer token (or end the URL with `?secret=YOUR-STRING`) | No. Without it, bounced reminders are not reported |
 
 ---
 

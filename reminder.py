@@ -619,7 +619,7 @@ class HearingReminderService:
 
         if result["success"]:
             self._sent_today += 1
-            set_reminder_sent(cid)
+            set_reminder_sent(cid, local_now().strftime("%Y-%m-%d %H:%M:%S"))
             append_reminder_log(cid, title, name, email, "sent",
                                 f"Email sent via Brevo. {hours_until:.1f}h to hearing. "
                                 f"Message ID: {result.get('message_id','?')}",

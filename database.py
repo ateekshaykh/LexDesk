@@ -157,6 +157,37 @@ def init_db():
         FROM cases c WHERE r.case_id = c.id AND r.lawyer_id IS NULL;
     CREATE INDEX IF NOT EXISTS idx_reminder_log_lawyer ON reminder_log (lawyer_id);
 
+    -- Brevo's id for the email, so a later delivery report (bounce, block, ...)
+    -- can be traced back to the case it was about.
+    ALTER TABLE reminder_log ADD COLUMN IF NOT EXISTS message_id TEXT;
+    CREATE INDEX IF NOT EXISTS idx_reminder_log_message ON reminder_log (message_id);
+
+    -- Per-case history: hearing-date changes, status changes, notes, bounces.
+    CREATE TABLE IF NOT EXISTS case_events (
+        id         SERIAL PRIMARY KEY,
+        case_id    TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        lawyer_id  TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL,
+        summary    TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_case_events_case ON case_events (case_id, id);
+
+    -- Delivery reports pushed to us by Brevo's webhook. Only reports we can tie
+    -- to one of our reminder emails are kept.
+    CREATE TABLE IF NOT EXISTS email_events (
+        id          SERIAL PRIMARY KEY,
+        message_id  TEXT NOT NULL,
+        event       TEXT NOT NULL,
+        email       TEXT NOT NULL,
+        reason      TEXT,
+        occurred_at TEXT,
+        case_id     TEXT REFERENCES cases(id) ON DELETE CASCADE,
+        lawyer_id   TEXT NOT NULL REFERENCES lawyers(id) ON DELETE CASCADE,
+        UNIQUE (message_id, event, email)
+    );
+    CREATE INDEX IF NOT EXISTS idx_email_events_case ON email_events (case_id, id);
+
     -- Legacy global settings. No longer written to; kept only so a lawyer who
     -- has not saved settings of their own inherits what was configured before.
     CREATE TABLE IF NOT EXISTS app_config (
@@ -764,15 +795,17 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
                 cur.execute("""
                     INSERT INTO reminder_log
                         (case_id, case_title, client_name, client_email,
-                         status, message, api_response, timestamp, lawyer_id)
+                         status, message, api_response, timestamp, lawyer_id,
+                         message_id)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,
-                            (SELECT lawyer_id FROM cases WHERE id = %s))
+                            (SELECT lawyer_id FROM cases WHERE id = %s), %s)
                 """, (
                     case_id, case_title, client_name, client_email,
                     status, message,
                     json.dumps(api_response) if api_response else None,
                     local_now().strftime("%Y-%m-%d %H:%M:%S"),
-                    case_id
+                    case_id,
+                    normalize_message_id((api_response or {}).get("message_id"))
                 ))
     finally:
         conn.close()
@@ -1081,5 +1114,141 @@ def save_config(lawyer_id: str, cfg: dict):
                         ON CONFLICT (lawyer_id, key)
                         DO UPDATE SET value = EXCLUDED.value
                     """, (lawyer_id, key, value))
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  CASE HISTORY
+# ══════════════════════════════════════════════════════════════════════════════
+
+def add_case_event(case_id: str, lawyer_id: str, kind: str, summary: str):
+    """Append one line to a case's history (hearing moved, note, bounce, ...)."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO case_events (case_id, lawyer_id, kind, summary, created_at)
+                    VALUES (%s, %s, %s, %s, %s)
+                """, (case_id, lawyer_id, kind, summary,
+                      local_now().strftime("%Y-%m-%d %H:%M:%S")))
+    finally:
+        conn.close()
+
+
+def case_events_for(case_id: str, lawyer_id: str, limit: int = 200):
+    """This case's history, newest first. Empty if the case isn't the lawyer's."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT id, kind, summary, created_at
+                FROM case_events
+                WHERE case_id = %s AND lawyer_id = %s
+                ORDER BY id DESC LIMIT %s
+            """, (case_id, lawyer_id, limit))
+            return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def delete_case_note(event_id: int, case_id: str, lawyer_id: str) -> bool:
+    """Remove one of the lawyer's own notes. Automatic history lines stay."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    DELETE FROM case_events
+                    WHERE id = %s AND case_id = %s AND lawyer_id = %s AND kind = 'note'
+                """, (event_id, case_id, lawyer_id))
+                return cur.rowcount > 0
+    finally:
+        conn.close()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  EMAIL DELIVERY REPORTS (Brevo webhook)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Events that mean "the client probably didn't get it", with a plain explanation.
+BAD_EMAIL_EVENTS = {
+    "hard_bounce":   "The email address doesn't exist or refuses mail.",
+    "invalid_email": "The email address isn't valid.",
+    "blocked":       "The client's mail server blocked the message.",
+    "soft_bounce":   "The mailbox is full or was unreachable.",
+    "error":         "The message couldn't be delivered.",
+    "spam":          "The client's mail provider marked it as spam.",
+}
+TRACKED_EMAIL_EVENTS = set(BAD_EMAIL_EVENTS) | {"delivered"}
+
+
+def normalize_message_id(message_id):
+    """Brevo writes the id as <abc@domain> in one place and abc@domain in another."""
+    if not message_id:
+        return None
+    return str(message_id).strip().strip("<>").strip() or None
+
+
+def record_email_event(message_id, event, email, reason, occurred_at):
+    """Store a Brevo delivery report against the case it was about.
+
+    Returns the owning {case_id, lawyer_id} when it was new and a problem was
+    recorded in the case history, otherwise None (unknown message, a repeat of
+    a report we already have, or an event that isn't a failure)."""
+    message_id = normalize_message_id(message_id)
+    if not message_id or event not in TRACKED_EMAIL_EVENTS or not email:
+        return None
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT case_id, lawyer_id FROM reminder_log
+                    WHERE message_id = %s AND lawyer_id IS NOT NULL
+                    ORDER BY id LIMIT 1
+                """, (message_id,))
+                owner = cur.fetchone()
+                if not owner:
+                    return None
+                cur.execute("""
+                    INSERT INTO email_events
+                        (message_id, event, email, reason, occurred_at, case_id, lawyer_id)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (message_id, event, email) DO NOTHING
+                    RETURNING id
+                """, (message_id, event, email.strip().lower(), (reason or "")[:500],
+                      occurred_at, owner["case_id"], owner["lawyer_id"]))
+                if cur.fetchone() is None or event not in BAD_EMAIL_EVENTS:
+                    return None
+                summary = f"Reminder email to {email.strip()} failed: {BAD_EMAIL_EVENTS[event]}"
+                cur.execute("""
+                    INSERT INTO case_events (case_id, lawyer_id, kind, summary, created_at)
+                    VALUES (%s, %s, 'email_problem', %s, %s)
+                """, (owner["case_id"], owner["lawyer_id"], summary,
+                      local_now().strftime("%Y-%m-%d %H:%M:%S")))
+                return {"case_id": owner["case_id"], "lawyer_id": owner["lawyer_id"]}
+    finally:
+        conn.close()
+
+
+def email_problems(lawyer_id: str, case_id: str = None) -> dict:
+    """{case_id: {event, reason, occurred_at}} for cases whose CURRENT client email
+    has a failed delivery as its latest report. Fixing the address clears it,
+    because reports are matched to the address they were sent to."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT DISTINCT ON (e.case_id)
+                       e.case_id, e.event, e.reason, e.occurred_at
+                FROM email_events e
+                JOIN cases c ON c.id = e.case_id
+                WHERE e.lawyer_id = %s
+                  AND (%s IS NULL OR e.case_id = %s)
+                  AND lower(btrim(c.client_email)) = e.email
+                ORDER BY e.case_id, e.id DESC
+            """, (lawyer_id, case_id, case_id))
+            return {r["case_id"]: r for r in _rows(cur.fetchall())
+                    if r["event"] in BAD_EMAIL_EVENTS}
     finally:
         conn.close()

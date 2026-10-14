@@ -31,6 +31,18 @@
     </button>
   </div>
 
+  {% if email_problem %}
+  <div class="email-alert" role="alert">
+    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <div>
+      <strong>The last reminder email to {{ case.client_email }} didn't get through.</strong>
+      {{ email_problem_text.get(email_problem.event, '') }}
+      The client may not know about their hearing. Check the address with them and
+      <a href="{{ url_for('edit_case', case_id=case.id) }}">correct it</a>, or contact them another way.
+    </div>
+  </div>
+  {% endif %}
+
   <!-- ── Status / Hearing / Court Banner ─────────────────────────────────── -->
   <div class="cd-banner">
     <div class="cd-banner-item">
@@ -226,6 +238,41 @@
     <p class="cd-remarks-text">{{ case.remarks }}</p>
   </div>
   {% endif %}
+
+  <!-- ── Case history ─────────────────────────────────────────────────────── -->
+  <div class="detail-section" id="history">
+    <div class="section-label"><i class="fa-solid fa-clock-rotate-left"></i> Case History</div>
+    <form method="POST" action="{{ url_for('add_case_note', case_id=case.id) }}" class="history-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <textarea name="note" class="form-control-apple" rows="2" maxlength="1000"
+                placeholder="Add a note, e.g. what happened at today's hearing" aria-label="New note" required></textarea>
+      <button type="submit" class="btn-apple btn-primary-apple btn-sm">Add note</button>
+    </form>
+    {% if history %}
+    <ul class="history-list">
+      {% for ev in history %}
+      <li class="history-item history-{{ ev.kind }}">
+        <div class="history-meta">
+          <span class="history-kind">{{ {'note': 'Note', 'created': 'Added', 'hearing': 'Hearing', 'status': 'Status',
+                                         'stage': 'Stage', 'court': 'Court', 'client': 'Client',
+                                         'email_problem': 'Email problem'}.get(ev.kind, 'Update') }}</span>
+          <time>{{ ev.created_at[:16] }}</time>
+          {% if ev.kind == 'note' %}
+          <form method="POST" action="{{ url_for('delete_case_note_route', case_id=case.id, event_id=ev.id) }}"
+                class="history-delete" onsubmit="return confirm('Delete this note?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="action-btn danger" title="Delete note" aria-label="Delete note"><i class="fa-solid fa-trash"></i></button>
+          </form>
+          {% endif %}
+        </div>
+        <p class="history-text">{{ ev.summary }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="history-empty">No history yet. Changes to the hearing date, status and court are recorded here automatically.</p>
+    {% endif %}
+  </div>
 
 </div>
 

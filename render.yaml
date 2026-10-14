@@ -18,6 +18,8 @@ services:
         sync: false                  # You fill this in manually in Render dashboard
       - key: BREVO_SENDER_EMAIL
         sync: false
+      - key: BREVO_WEBHOOK_SECRET
+        sync: false                  # optional: enables bounce tracking (see README)
       - key: BREVO_SENDER_NAME
         value: LexDesk Reminders
       - key: APP_TIMEZONE

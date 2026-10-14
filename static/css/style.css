@@ -1500,3 +1500,22 @@ button[disabled].btn-apple { opacity: 0.5; cursor: not-allowed; }
 .pager-btn:hover:not(.pager-disabled) { background: var(--bg-secondary, rgba(0,0,0,.05)); }
 .pager-disabled { opacity: .4; }
 .pager-info { font-size: 13px; color: var(--text-tertiary); }
+
+/* ── Email delivery problems and case history ── */
+.email-alert { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.85rem 1rem; margin-bottom: 1rem;
+  border-radius: 12px; border: 1px solid rgba(255,159,10,.5); background: rgba(255,159,10,.12); font-size: 13.5px; line-height: 1.5; }
+.email-alert i { color: #c77700; margin-top: 3px; }
+.email-alert a { text-decoration: underline; }
+.email-flag { display: inline-flex; gap: .4rem; align-items: center; margin: 0 0 .6rem; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; color: #a25b00; background: rgba(255,159,10,.15); text-decoration: none; }
+.history-form { display: flex; gap: .6rem; align-items: flex-end; margin: .5rem 0 1rem; }
+.history-form textarea { flex: 1; resize: vertical; }
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-item { padding: .6rem 0 .6rem .9rem; border-left: 2px solid var(--border, #d2d2d7); margin-left: .25rem; }
+.history-item.history-email_problem { border-left-color: #ff9f0a; }
+.history-item.history-note { border-left-color: #0a64d8; }
+.history-meta { display: flex; gap: .6rem; align-items: center; font-size: 12px; color: var(--text-tertiary); }
+.history-kind { font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.history-delete { margin-left: auto; }
+.history-text { margin: .2rem 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-empty { font-size: 13px; color: var(--text-tertiary); margin: 0; }
