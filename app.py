@@ -269,6 +269,7 @@ def scheduled_reminder_run():
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
 scheduler.start()
+log.info("Reminder scheduler started", extra={"pid": os.getpid()})
 
 # ── Session helpers ───────────────────────────────────────────────────────────
 def get_current_lawyer():

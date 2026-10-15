@@ -26,5 +26,11 @@ accesslog  = None
 errorlog   = "-"
 loglevel   = "info"
 
-# Preload the app to catch startup errors early
-preload_app = True
+# Do NOT preload the app. With preload_app = True the app is imported once in the
+# master process and then forked; threads do not survive a fork, so the hourly
+# reminder scheduler (an APScheduler thread started when app.py is imported)
+# would exist only in the master and never run in the worker that serves requests.
+# Without preload each worker imports the app itself, so the scheduler starts
+# where it can actually run. A startup error still shows up: the worker fails to
+# boot and the log says why. (tests/test_deploy_config.py guards this.)
+preload_app = False
