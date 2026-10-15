@@ -18,25 +18,160 @@ so the rest of the app (app.py, reminder.py) needs zero changes.
 import logging
 import os
 import json
+import threading
 import time
 import psycopg2
+import psycopg2.extensions
 import psycopg2.extras
 from timeutil import now as local_now
 from datetime import datetime
 
 # ── Connection ─────────────────────────────────────────────────────────────────
+#
+# Opening a PostgreSQL connection takes a TLS handshake plus a login, which on a
+# hosted database such as Neon costs far more than the query a page then runs,
+# and a page makes several. So finished connections are kept (a small pool) and
+# handed out again. Callers are unchanged: get_conn() ... conn.close() works as
+# before, except close() puts the connection back instead of hanging up.
+#
+#   DB_POOL_MAX_IDLE   how many idle connections to keep (default 4; 0 turns the pool off)
+#
+# A kept connection is tested with SELECT 1 before reuse if it has been idle for
+# a few seconds (a database that scales to zero closes idle connections), and is
+# dropped after five idle minutes. It is always rolled back first, so nothing
+# from one request leaks into the next.
+
+_log = logging.getLogger("lexdesk.database")
+
+POOL_MAX_IDLE     = int(os.environ.get("DB_POOL_MAX_IDLE", "4"))
+_POOL_TEST_AFTER  = 10      # seconds idle before a connection is tested before reuse
+_POOL_MAX_IDLE_S  = 300     # seconds idle before a connection is closed instead of reused
+
+_pool_lock  = threading.Lock()
+_pool       = []            # idle (connection, url, idle_since) entries, newest last
+_pool_pid   = os.getpid()
+_abandoned  = []            # connections inherited across fork(); see _check_pid
+
+
+def _quiet_close(conn):
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _check_pid():
+    """Call with _pool_lock held. gunicorn preloads the app and then forks: a
+    connection inherited from the parent shares its socket with it, so the child
+    must never use or close one. Set them aside (kept referenced so garbage
+    collection doesn't hang up the parent's session)."""
+    global _pool_pid
+    if os.getpid() != _pool_pid:
+        _abandoned.extend(entry[0] for entry in _pool)
+        _pool.clear()
+        _pool_pid = os.getpid()
+
+
+def _checkout(url):
+    """An idle, working connection to `url` from the pool, or None."""
+    while True:
+        with _pool_lock:
+            _check_pid()
+            entry = _pool.pop() if _pool else None
+        if entry is None:
+            return None
+        conn, conn_url, since = entry
+        idle = time.monotonic() - since
+        if conn_url != url or conn.closed or idle > _POOL_MAX_IDLE_S:
+            _quiet_close(conn)
+            continue
+        if idle > _POOL_TEST_AFTER:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                conn.rollback()
+            except Exception:
+                _log.info("dropped a stale pooled database connection")
+                _quiet_close(conn)
+                continue
+        return conn
+
+
+def _release(conn, url):
+    """Return a finished connection to the pool (or close it)."""
+    if POOL_MAX_IDLE <= 0 or conn.closed:
+        _quiet_close(conn)
+        return
+    try:
+        if conn.info.transaction_status != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+            conn.rollback()
+    except Exception:
+        _quiet_close(conn)
+        return
+    now = time.monotonic()
+    surplus = []
+    with _pool_lock:
+        _check_pid()
+        keep = []
+        for entry in _pool:                        # forget connections that sat idle too long
+            if now - entry[2] > _POOL_MAX_IDLE_S or entry[0].closed:
+                surplus.append(entry[0])
+            else:
+                keep.append(entry)
+        _pool[:] = keep
+        if len(_pool) < POOL_MAX_IDLE:
+            _pool.append((conn, url, now))
+            conn = None
+    for stale in surplus:
+        _quiet_close(stale)
+    if conn is not None:
+        _quiet_close(conn)
+
+
+def close_pool():
+    """Close every idle pooled connection (tests, shutdown)."""
+    with _pool_lock:
+        entries = list(_pool)
+        _pool.clear()
+    for entry in entries:
+        _quiet_close(entry[0])
+
+
+class PooledConnection:
+    """A psycopg2 connection whose close() hands it back to the pool.
+    Everything else (cursor(), `with conn:` transactions, ...) is the real connection's."""
+
+    def __init__(self, conn, url):
+        self._conn = conn
+        self._url = url
+        self._released = False
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def __enter__(self):
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc_info):
+        return self._conn.__exit__(*exc_info)
+
+    def close(self):
+        if not self._released:
+            self._released = True
+            _release(self._conn, self._url)
+
 
 def get_conn(retries=1, delay=3):
     """
-    Open and return a new psycopg2 connection.
-    Uses DATABASE_URL environment variable.
-    Render injects this automatically; locally set it in .env.
+    Return a psycopg2 connection to DATABASE_URL: a kept one from the pool if
+    there is one, otherwise a new one. Call close() when finished.
+    Render injects DATABASE_URL automatically; locally set it in .env.
 
     retries/delay let callers ride out the brief window right after a
-    Render Postgres database is (re)provisioned or wakes from idle,
-    where its internal hostname (dpg-xxxx-a) isn't resolvable yet —
-    that shows up as psycopg2.OperationalError: could not translate
-    host name ... to address: Name or service not known.
+    hosted database is (re)provisioned or wakes from idle, where its
+    hostname isn't resolvable yet — that shows up as
+    psycopg2.OperationalError: could not translate host name ... to address.
     """
     url = os.environ.get("DATABASE_URL", "")
     if not url:
@@ -48,16 +183,21 @@ def get_conn(retries=1, delay=3):
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql://", 1)
 
+    if POOL_MAX_IDLE > 0:
+        conn = _checkout(url)
+        if conn is not None:
+            return PooledConnection(conn, url)
+
     last_err = None
     for attempt in range(1, retries + 1):
         try:
-            return psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+            conn = psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+            return PooledConnection(conn, url) if POOL_MAX_IDLE > 0 else conn
         except psycopg2.OperationalError as e:
             last_err = e
             if attempt < retries:
-                logging.getLogger("lexdesk.database").warning(
-                    "connect attempt %s/%s failed (%s: %s); retrying in %ss...",
-                    attempt, retries, e.__class__.__name__, e, delay)
+                _log.warning("connect attempt %s/%s failed (%s: %s); retrying in %ss...",
+                             attempt, retries, e.__class__.__name__, e, delay)
                 time.sleep(delay)
     raise last_err
 

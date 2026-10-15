@@ -1,42 +1,57 @@
 # ⚖️ LexDesk — Lawyer Case Management System
 
-A web-based system for lawyers to manage cases, documents, and
-send automatic hearing reminders to clients via email.
+A web app for lawyers to keep their cases, court dates and documents in one place, and to email
+clients an automatic reminder before each hearing.
 
 ## 🧩 Tech Stack
-- **Backend:** Python / Flask
-- **Database:** PostgreSQL (via psycopg2)
-- **Email:** Brevo transactional email API (300 free/day)
-- **Scheduler:** APScheduler (hourly reminder checks)
-- **Hosting:** Render.com
+- **Backend:** Python / Flask, served by Gunicorn
+- **Database:** PostgreSQL (psycopg2, with a small connection pool). Files are stored in the database too
+- **Email:** [Brevo](https://www.brevo.com) transactional email API (free plan: 300 emails/day)
+- **Scheduler:** APScheduler inside the app, plus an hourly GitHub Actions trigger so reminders still run
+  when a free host puts the app to sleep
+- **Hosting:** Render (web service) + Neon (database), both on free plans
+- **Monitoring:** JSON logs, optional Sentry alerts
+
+---
+
+## ✨ Features
+
+| Area | What it does |
+|---|---|
+| Accounts | Register, sign in, "keep me signed in", forgot-password by email, email verification, sign out of all devices |
+| Cases | Add, edit, delete; client details, court, hearing date and time, stage, status, remarks |
+| Dashboard | Search, filter by status and court, sort, 12 cases per page |
+| Case history | Hearing, status, stage, court and client-email changes are logged automatically; add your own notes |
+| Documents | PDF, image and Word files per case, checked against their real content, stored in the database with a per-lawyer cap |
+| Reminders | Email to the client before each hearing (default 24 h, plus a second at 2 h), per-lawyer settings, dry run, full log |
+| Delivery tracking | Brevo reports bounces and blocks back to the app; a warning shows when a client's email address is wrong |
+| Export | Case list as CSV, printable cause list (save as PDF), and a ZIP of all your data |
+| Account deletion | Permanently deletes your account and everything in it, after a password check |
+| Legal pages | Privacy Policy and Terms of Use |
 
 ---
 
 ## 📁 Project Structure
 ```
 lexdesk/
-├── app.py              ← Flask routes
-├── database.py         ← PostgreSQL data layer (replaces JSON files)
-├── reminder.py         ← Hearing reminder service (Brevo email)
-├── observability.py    ← JSON logging and Sentry error alerts
-├── tests/              ← Automated tests (run by GitHub on every push)
-├── gunicorn.conf.py    ← Production web server config
-├── render.yaml         ← Render deployment config
-├── requirements.txt    ← Python dependencies
-├── .env.example        ← Local dev environment template
-├── .gitignore
-├── static/css/
-│   └── style.css
-└── templates/
-    ├── base.html
-    ├── login.html
-    ├── register.html
-    ├── dashboard.html
-    ├── case_form.html
-    ├── case_detail.html
-    ├── documents.html
-    ├── reminders.html
-    └── profile.html
+├── app.py               ← Flask routes, security headers, sessions
+├── database.py          ← PostgreSQL data layer and connection pool
+├── reminder.py          ← Hearing reminder service (Brevo email)
+├── account_emails.py    ← Password-reset / verification / notice emails
+├── timeutil.py          ← "Now" in the configured timezone
+├── observability.py     ← JSON logging and Sentry error alerts
+├── gunicorn.conf.py     ← Production web server settings
+├── render.yaml          ← Render deployment blueprint
+├── requirements.txt     ← Exact, pinned runtime dependencies
+├── requirements-dev.txt ← Adds pytest
+├── pytest.ini
+├── .env.example         ← Template for local settings
+├── .github/workflows/
+│   ├── tests.yml        ← Runs the tests on every push
+│   └── reminders.yml    ← Hourly reminder trigger
+├── static/              ← CSS and images
+├── templates/           ← HTML pages
+└── tests/               ← Automated tests
 ```
 
 ---
@@ -44,69 +59,75 @@ lexdesk/
 ## 🚀 Local Development Setup
 
 ### Step 1 — Get a PostgreSQL database
-LexDesk needs PostgreSQL and will not start without a `DATABASE_URL`.
-Pick **one** of these:
+LexDesk needs PostgreSQL and will not start without a `DATABASE_URL`. Pick **one**:
 
-**Option A — Docker (quickest, nothing to install permanently)**
+**Option A — Docker (quickest)**
 ```bash
-docker run --name lexdesk-db -e POSTGRES_PASSWORD=password   -e POSTGRES_DB=lexdesk -p 5432:5432 -d postgres:16
+docker run --name lexdesk-db -e POSTGRES_PASSWORD=password -e POSTGRES_DB=lexdesk -p 5432:5432 -d postgres:16
 ```
 Your `DATABASE_URL` is then `postgresql://postgres:password@localhost:5432/lexdesk`.
 Next time, start it again with `docker start lexdesk-db`.
 
 **Option B — Installed PostgreSQL**
-Install it from https://www.postgresql.org/download/ and create the database:
+Install it from https://www.postgresql.org/download/, then:
 ```bash
 psql -U postgres -c "CREATE DATABASE lexdesk;"
 ```
 
 **Option C — A free hosted database**
-Create a database on Neon or Render and copy its connection string.
+Create a project on [Neon](https://neon.tech) and copy its connection string.
 
-### Step 2 — Tables
-Nothing to do: the tables are created automatically the first time the app starts.
+The tables are created automatically the first time the app starts, and new columns are added the same way
+when you update, so there is nothing to migrate by hand.
 
-### Step 3 — Clone and set up the project
+### Step 2 — Install
+Use Python 3.12 or newer (production runs 3.14).
 ```bash
 git clone https://github.com/yourusername/lexdesk.git
 cd lexdesk
-
-# Create conda environment
-conda create -n lexdesk python=3.11 -y
-conda activate lexdesk
-
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### Step 4 — Configure environment variables
+### Step 3 — Configure
 ```bash
-cp .env.example .env      # on Windows PowerShell: Copy-Item .env.example .env
+cp .env.example .env             # Windows PowerShell: Copy-Item .env.example .env
 ```
-Edit `.env` and set at least `DATABASE_URL` and `SECRET_KEY`. The app reads
-`.env` automatically on startup (real environment variables always take
-priority, which is how Render supplies them in production).
+Edit `.env` and set at least `DATABASE_URL` and `SECRET_KEY`. The app reads `.env` on startup; real
+environment variables always win, which is how Render supplies them in production.
 
-`BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are only needed to send reminder
-emails. Without them the app still runs; reminders just won't send.
+`BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are only needed to send emails (reminders, password reset,
+verification). Without them the app still runs; those emails just won't send.
 
-### Step 5 — Run locally
+### Step 4 — Run
 ```bash
 python app.py
 # Open http://localhost:5000
 ```
 
-**Troubleshooting**
-- `DATABASE_URL environment variable is not set`: `.env` is missing or is not in
-  the project folder you ran `python app.py` from.
-- The app waits and retries for about a minute when the database is unreachable.
-  If it eventually fails, check that PostgreSQL is running and the password in
-  `DATABASE_URL` is correct.
+### Troubleshooting
+- **`DATABASE_URL environment variable is not set`** — `.env` is missing, or you ran the app from a different folder.
+- **The app waits about a minute, then fails to start** — it retries while the database is unreachable. Check that
+  PostgreSQL is running and the password in `DATABASE_URL` is right.
+- **You sign in but are bounced back to the login page on `http://localhost`** — some browsers (Safari) refuse
+  `Secure` cookies on plain http. Add `SESSION_COOKIE_SECURE=0` to your `.env`. Never set it in production.
+- **No emails arrive** — check `BREVO_API_KEY`, and that `BREVO_SENDER_EMAIL` is a verified sender in Brevo.
+  Reminders also wait until the lawyer has verified their own email address.
+- **Logs are hard to read** — set `LOG_FORMAT=text` in `.env`.
 
 ---
 
 ## ☁️ Deploying to Render
 
-### Step 1 — Push to GitHub
+The app runs on a Render web service; the database lives on Neon (Render's free database expires, so
+`render.yaml` does not create one).
+
+### Step 1 — Create the database
+Create a free project on [Neon](https://neon.tech). Copy the **pooled** connection string (the host name contains
+`-pooler`). The app keeps its own small pool of connections, which works well with it.
+
+### Step 2 — Push to GitHub
 ```bash
 git init
 git add .
@@ -116,120 +137,148 @@ git remote add origin https://github.com/yourusername/lexdesk.git
 git push -u origin main
 ```
 
-### Step 2 — Create Render account
-Sign up at https://render.com (free)
+### Step 3 — Deploy with the blueprint
+1. In Render, click **New → Blueprint** and select the repository.
+2. Render reads `render.yaml` and creates the web service. It generates `SECRET_KEY` for you and asks for the
+   values marked "set manually": `DATABASE_URL` (the Neon string), `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and the
+   optional `BREVO_WEBHOOK_SECRET` and `SENTRY_DSN`.
+3. Render builds and deploys. The app is live at `https://<your-service>.onrender.com`.
 
-### Step 3 — Deploy using render.yaml
-1. In Render dashboard → click **New** → **Blueprint**
-2. Connect your GitHub account and select the lexdesk repository
-3. Render reads `render.yaml` and automatically creates:
-   - A **Web Service** running LexDesk
-   - A **PostgreSQL database** (free tier)
-   - Injects `DATABASE_URL` automatically
+### Step 4 — Fill in the rest of the settings
+In the service's **Environment** tab, see the [reference below](#-environment-variables-reference). Worth setting
+before you share the site: `LEGAL_OPERATOR_NAME`, `LEGAL_CONTACT_EMAIL` and (if you use a custom domain)
+`APP_BASE_URL`.
 
-### Step 4 — Set environment variables in Render
-Go to your LexDesk web service → **Environment** tab → add:
+### Step 5 — Keep reminders reliable on the free plan
+Render's free web service sleeps after about 15 minutes without visitors, and a sleeping app can't run its own
+hourly scheduler. A GitHub Actions workflow (`.github/workflows/reminders.yml`) wakes the app every hour and tells
+it to run the reminders. Set it up once:
 
-| Variable | Value |
-|---|---|
-| `BREVO_API_KEY` | Your Brevo API key (xkeysib-...) |
-| `BREVO_SENDER_EMAIL` | Your verified sender email |
-| `BREVO_SENDER_NAME` | Your law firm name |
+1. Make up a long random string: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+2. In Render → **Environment**, add `CRON_SECRET` = that string.
+3. In GitHub → **Settings → Secrets and variables → Actions**, add two repository secrets: `CRON_SECRET` (the same
+   string) and `APP_URL` (e.g. `https://lexdesk.onrender.com`).
+4. In the **Actions** tab, open "Hourly reminders" and **Run workflow** once. A green run means it works.
 
-`SECRET_KEY` and `DATABASE_URL` are set automatically by render.yaml.
+Only one reminder pass runs per hour, however many things ask for one. `/health` is a public "is it up" check
+(add `?db=1` to test the database too). GitHub pauses scheduled workflows in a repo with no activity for 60 days;
+re-enable it from the Actions tab if that happens. A suspended Render service answers 503, so the workflow fails
+until you resume it, and no reminders are sent in the meantime.
 
-### Step 5 — Deploy
-Render builds and deploys automatically. Your app will be live at:
-```
-https://lexdesk.onrender.com
-```
-(or your custom domain if you add one)
-
-### Step 6 — Keep reminders reliable on the free plan
-Render's free web service goes to sleep after about 15 minutes without visitors,
-and a sleeping app cannot run its own hourly reminder scheduler. The repo includes
-a GitHub Actions workflow (`.github/workflows/reminders.yml`) that wakes the app
-every hour and tells it to run the reminders. Set it up once:
-
-1. Make up a long random string, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-2. In Render → your service → **Environment**, add `CRON_SECRET` = that string.
-3. In GitHub → your repo → **Settings → Secrets and variables → Actions**, add two
-   repository secrets: `CRON_SECRET` (the same string) and `APP_URL`
-   (e.g. `https://lexdesk-s71e.onrender.com`).
-4. In the repo's **Actions** tab, open "Hourly reminders" and use **Run workflow**
-   once to test it. A green run means the trigger works.
-
-The app only runs one reminder pass per hour, however many things ask for one.
-`/health` is a public "is it up" check (add `?db=1` to include the database).
-GitHub pauses scheduled workflows in a repo with no activity for 60 days; if that
-happens, re-enable it from the Actions tab.
+### Step 6 — Optional extras
+- **Bounce tracking:** set `BREVO_WEBHOOK_SECRET`, then in Brevo → *Transactional → Settings → Webhook* add
+  `https://YOUR-APP/webhooks/brevo`, tick *Hard bounce, Soft bounce, Blocked, Invalid email, Error, Spam,
+  Delivered*, and send the same string as a Bearer token (or end the URL with `?secret=YOUR-STRING`).
+- **Error alerts:** see [Monitoring](#-monitoring).
 
 ---
 
 ## 🔑 Environment Variables Reference
 
-| Variable | Where to get it | Required |
+### Required
+| Variable | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string. On Render, the Neon pooled string |
+| `SECRET_KEY` | Signs the login cookie. Render generates it; locally use any long random string. Changing it signs everyone out |
+
+### Email (Brevo)
+| Variable | Default | What it is |
 |---|---|---|
-| `DATABASE_URL` | Set by Render automatically | Yes |
-| `SECRET_KEY` | Generated by Render automatically | Yes |
-| `BREVO_API_KEY` | app.brevo.com → Settings → API Keys | Yes |
-| `BREVO_SENDER_EMAIL` | Verified sender in Brevo | Yes |
-| `BREVO_SENDER_NAME` | Any display name | No (defaults to "LexDesk Reminders") |
-| `APP_TIMEZONE` | IANA name such as `Asia/Kolkata` or `Europe/London` | No (defaults to `Asia/Kolkata`) |
-| `APP_BASE_URL` | The app's public address, e.g. `https://lexdesk-s71e.onrender.com`. Used for links in emails such as password reset | No on Render (it provides `RENDER_EXTERNAL_URL` itself); set it if you add a custom domain |
-| `LEGAL_OPERATOR_NAME` | Name of the person or firm that runs LexDesk. Shown on the Privacy Policy and Terms pages once set | No (pages say just LexDesk until then) |
-| `LEGAL_CONTACT_EMAIL` | Address for privacy questions and requests. The Contact section only appears once this is set | Recommended before sharing the site widely |
-| `LEGAL_JURISDICTION` | City whose courts the Terms name, e.g. `Mumbai`. The Governing law section only appears once this is set | No |
-| `MAX_STORAGE_MB_PER_LAWYER` | Uploaded-file allowance per lawyer, in MB | No (defaults to 100) |
-| `MAX_STORAGE_MB_TOTAL` | Budget for all uploaded files together, in MB. Files are stored in the database, so keep this comfortably below your database plan's size limit (Neon free is 512 MB) | No (defaults to 350) |
-| `CRON_SECRET` | A long random string you make up (see Step 6) | Recommended on the free plan; without it reminders only run while the app is awake |
-| `SESSION_IDLE_MINUTES` | Minutes of inactivity before a sign-in without "Keep me signed in" ends | No (defaults to 120) |
-| `SENTRY_DSN` | The DSN of a free Sentry project (see Monitoring below) | No. Without it there are logs but no alerts |
-| `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `json` by default; use `LOG_FORMAT=text` for readable logs while developing | No |
-| `BREVO_WEBHOOK_SECRET` | A long random string you make up. Switches on bounce tracking: in Brevo → Transactional → Settings → Webhook, add `https://YOUR-APP/webhooks/brevo`, tick *Hard bounce, Soft bounce, Blocked, Invalid email, Error, Spam, Delivered*, and send the same string as a Bearer token (or end the URL with `?secret=YOUR-STRING`) | No. Without it, bounced reminders are not reported |
+| `BREVO_API_KEY` | – | app.brevo.com → Settings → API Keys. Without it no email is sent |
+| `BREVO_SENDER_EMAIL` | – | A verified sender in Brevo → Senders & IP |
+| `BREVO_SENDER_NAME` | `LexDesk Reminders` | Display name on emails |
+| `MAX_EMAILS_PER_LAWYER_PER_DAY` | `50` | Most reminder emails one lawyer's clients can be sent in a day. Brevo's free plan allows 300 a day in total, so keep this times your number of lawyers under that |
+| `BREVO_WEBHOOK_SECRET` | off | Turns on bounce tracking (see Step 6 above). Without it, bounced reminders are not reported |
+
+### Sessions and security
+| Variable | Default | What it is |
+|---|---|---|
+| `SESSION_COOKIE_SECURE` | on | The login cookie is sent over HTTPS only. Set to `0` only for local `http://` development |
+| `SESSION_IDLE_MINUTES` | `120` | Inactivity before a sign-in *without* "Keep me signed in" ends. "Keep me signed in" lasts 30 days from the last visit |
+| `RATELIMIT_STORAGE_URI` | `memory://` | Where the rate-limit counters (sign-in, sign-up, password reset, uploads…) are kept. In memory is right for the single Gunicorn worker used here, but counters reset when the app restarts. If you run several workers or instances, point this at Redis (e.g. `redis://host:6379`) so they share one count |
+| `CRON_SECRET` | off | Lets the hourly GitHub workflow start a reminder run. Recommended on the free plan |
+
+### Limits and behaviour
+| Variable | Default | What it is |
+|---|---|---|
+| `APP_TIMEZONE` | `Asia/Kolkata` | IANA zone that hearing dates and times are entered in; reminders and "today" use it |
+| `APP_BASE_URL` | `RENDER_EXTERNAL_URL` | Public address used in emailed links. Render supplies its own; set this for a custom domain |
+| `MAX_STORAGE_MB_PER_LAWYER` | `100` | Uploaded-file allowance per lawyer |
+| `MAX_STORAGE_MB_TOTAL` | `350` | Budget for all uploads together. Files live in the database, so keep this well below your plan's limit (Neon free: 512 MB) |
+| `DB_POOL_MAX_IDLE` | `4` | Idle database connections to keep for reuse. `0` turns pooling off |
+
+### Legal pages
+| Variable | What it is |
+|---|---|
+| `LEGAL_OPERATOR_NAME` | Person or firm running LexDesk, shown on the Privacy Policy and Terms |
+| `LEGAL_CONTACT_EMAIL` | Where privacy questions go. The Contact section only appears once set; recommended before sharing the site |
+| `LEGAL_JURISDICTION` | City whose courts the Terms name, e.g. `Mumbai`. The Governing law section only appears once set |
+
+### Logging and monitoring
+| Variable | Default | What it is |
+|---|---|---|
+| `SENTRY_DSN` | off | Turns on error alerts (see [Monitoring](#-monitoring)) |
+| `SENTRY_ENVIRONMENT` | `production` | Label shown on Sentry events |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`… |
+| `LOG_FORMAT` | `json` | `text` for readable local logs |
+
+### Testing
+| Variable | What it is |
+|---|---|
+| `TEST_DATABASE_URL` | A database **whose name contains "test"** for the database tests. They empty every table, so never point it at real data |
+
+Set by Render itself, nothing to do: `PORT`, `RENDER_EXTERNAL_URL`, `RENDER_GIT_COMMIT`.
 
 ---
 
 ## 🧪 Running the tests
 
-```
+```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Most tests need no database. The tests in `tests/test_database.py` check the real SQL and run only
-when `TEST_DATABASE_URL` points at a PostgreSQL database **whose name contains "test"** (they empty every table):
+Most tests need no database. The ones in `tests/test_database.py` check the real SQL and run only when
+`TEST_DATABASE_URL` is set:
 
-```
+```bash
 createdb lexdesk_test
 TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/lexdesk_test python -m pytest
 ```
 
-GitHub runs everything, including the database tests, on every push (`.github/workflows/tests.yml`).
-Turn on **Settings → Branches → Branch protection → Require status checks** if you want a failing run to block merging.
+GitHub runs everything, including the database tests against a real PostgreSQL, on every push
+(`.github/workflows/tests.yml`). Turn on **Settings → Branches → Branch protection → Require status checks**
+if you want a failing run to block merging.
 
 ---
 
 ## 🔔 Monitoring
 
-* **Logs.** The app writes one JSON line per request and per reminder run to its output, which Render shows
-  under *Logs*. Search for `"level": "ERROR"`, or for `"msg": "Reminder run finished"` to see how many
-  reminders were sent, skipped and failed each hour. Set `LOG_FORMAT=text` for readable logs while developing.
-  Logs contain internal ids, never names, emails or secret links.
-* **Alerts.** Create a free project at [sentry.io](https://sentry.io) (platform: *Flask*), copy its DSN, and set it as
-  `SENTRY_DSN` on Render. Sentry then emails you when the app crashes **or when an hourly reminder run has failed
-  emails**, so a broken Brevo key or an outage is no longer silent. Without `SENTRY_DSN` nothing is sent anywhere.
-  Names, emails, form data, cookies and password-reset or verification links are stripped before sending.
+- **Logs.** The app writes one JSON line per request and per reminder run to its output, which Render shows under
+  *Logs*. Search for `"level": "ERROR"`, or for `"msg": "Reminder run finished"` to see how many reminders were
+  sent, skipped and failed each hour. Logs contain internal ids, never names, emails or secret links.
+- **Alerts.** Create a free project at [sentry.io](https://sentry.io) (platform: *Flask*), copy its DSN, and set it
+  as `SENTRY_DSN` on Render. Sentry then emails you when the app crashes **or when an hourly reminder run has
+  failed emails**. Without `SENTRY_DSN` nothing is sent anywhere. Names, emails, form data, cookies, local
+  variables and password-reset or verification links are stripped before sending.
+- **Uptime.** A sleeping or suspended app can't report its own absence. A free uptime monitor on `/health` covers that.
 
 ---
 
-## 📋 Feature Modules
-| Module | Status |
-|---|---|
-| Lawyer Login & Multi-Account | ✅ |
-| Case Management (Add/Edit/Delete) | ✅ |
-| Dashboard with filters | ✅ |
-| Document Upload (stored in DB) | ✅ |
-| Hearing Reminder Emails (Brevo) | ✅ |
-| PostgreSQL data layer | ✅ |
-| Render deployment ready | ✅ |
+## 🛡️ Security notes
+
+- Passwords are stored as salted hashes. Every form carries a CSRF token. Sign-in, sign-up, password reset and
+  uploads are rate-limited.
+- Scripts only run if they carry a per-request nonce (a strict Content-Security-Policy), and uploads are checked
+  against the file's real content, not just its name.
+- A lawyer can only ever see their own cases, documents and history.
+- Password-reset and verification links are stored only as hashes and expire.
+- Deleting an account removes the lawyer, their cases, documents, history, delivery reports and reminder log.
+
+---
+
+## 🗄️ Backups and your data
+
+Each lawyer can download everything they have stored from **Profile → Download my data** (a ZIP with their
+profile, cases, history, reminder log and documents). For the whole database, use your database provider's
+backups (Neon keeps a short history on the free plan).

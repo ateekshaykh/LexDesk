@@ -268,3 +268,30 @@ def test_export_queries_return_only_this_lawyers_rows():
     _send_reminder("c-b", "<m-b@relay>")
     assert [e["summary"] for e in database.all_case_events("a")] == ["mine"]
     assert len(database.all_reminders("a")) == 1
+
+
+# ── connection pool, against the real server ──────────────────────────────────
+
+def test_pool_reuses_connections_and_keeps_data_consistent():
+    database.close_pool()
+    _lawyer("a")
+    _case("c1", "a")
+    first = database.get_conn()
+    first_backend = first.get_backend_pid()
+    first.close()
+    # Reading leaves a transaction open; releasing must roll it back, not leak it.
+    again = database.get_conn()
+    assert again.get_backend_pid() == first_backend            # the same server session
+    with again.cursor() as cur:
+        cur.execute("SELECT COUNT(*) AS n FROM cases")
+        assert cur.fetchone()["n"] == 1
+    again.close()
+    assert database.get_case_by_id("c1", "a")["title"] == "Case c1"
+
+
+def test_a_failed_write_does_not_poison_the_next_use_of_the_connection():
+    _lawyer("a")
+    with pytest.raises(Exception):
+        _lawyer("a")                                           # duplicate primary key
+    _case("c1", "a")                                           # same pooled connection works again
+    assert database.get_case_by_id("c1", "a") is not None
