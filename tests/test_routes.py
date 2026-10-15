@@ -348,3 +348,9 @@ def test_run_reminders_trigger_needs_the_bearer_secret(A, anon, monkeypatch):
     r = anon.post("/internal/run-reminders", headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 202 and r.get_json() == {"status": "started"}
 
+
+def test_case_page_calls_the_reminder_an_email_not_an_sms(client, env):
+    env.cases = [make_case(1)]
+    html = client.get("/cases/c1").data.decode()
+    assert "Reminder email" in html and "SMS" not in html
+

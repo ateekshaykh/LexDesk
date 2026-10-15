@@ -177,7 +177,7 @@
         <strong>{{ documents | length }}</strong>
       </div>
       <div class="detail-row">
-        <span>Reminder SMS</span>
+        <span>Reminder email</span>
         <strong>
           {% if case.reminder_sent %}
             <span class="cd-sent"><i class="fa-solid fa-check"></i> Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] }}{% endif %}</span>
