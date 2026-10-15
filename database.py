@@ -75,6 +75,21 @@ def _check_pid():
         _pool_pid = os.getpid()
 
 
+def _forget_inherited_connections():
+    """Runs in a forked child (see register_at_fork below). The parent may have been
+    holding the pool lock at that moment, so replace it, and never touch the parent's
+    idle connections (they share its sockets)."""
+    global _pool_lock, _pool_pid
+    _pool_lock = threading.Lock()
+    _abandoned.extend(entry[0] for entry in _pool)
+    _pool.clear()
+    _pool_pid = os.getpid()
+
+
+if hasattr(os, "register_at_fork"):                 # not on Windows; there is no fork there
+    os.register_at_fork(after_in_child=_forget_inherited_connections)
+
+
 def _checkout(url):
     """An idle, working connection to `url` from the pool, or None."""
     while True:

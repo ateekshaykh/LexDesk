@@ -257,6 +257,9 @@ if you want a failing run to block merging.
 - **Logs.** The app writes one JSON line per request and per reminder run to its output, which Render shows under
   *Logs*. Search for `"level": "ERROR"`, or for `"msg": "Reminder run finished"` to see how many reminders were
   sent, skipped and failed each hour. Logs contain internal ids, never names, emails or secret links.
+  Render starts Gunicorn with its own access log and `--preload` through `GUNICORN_CMD_ARGS`, which override
+  `gunicorn.conf.py`. The config therefore swaps in a logger that drops Gunicorn's access log (it would print
+  password-reset links); the app's own request line replaces it.
 - **Alerts.** Create a free project at [sentry.io](https://sentry.io) (platform: *Flask*), copy its DSN, and set it
   as `SENTRY_DSN` on Render. Sentry then emails you when the app crashes **or when an hourly reminder run has
   failed emails**. Without `SENTRY_DSN` nothing is sent anywhere. Names, emails, form data, cookies, local

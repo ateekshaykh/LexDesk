@@ -270,6 +270,16 @@ def scheduled_reminder_run():
     run_scheduled_reminders("scheduler")
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
+
+
+def _next_reminder_run():
+    """When the hourly job fires next, worked out from its schedule. The time stored
+    on the job is a stale copy in a worker that was forked from a preloaded app."""
+    job = scheduler.get_job("reminder_job")
+    if job is None:
+        return None
+    return job.trigger.get_next_fire_time(None, datetime.now(job.trigger.timezone))
+
 scheduler.start()
 log.info("Reminder scheduler started", extra={
     "pid": os.getpid(), "boot_seconds": round(time.perf_counter() - _BOOT_STARTED, 1)})
@@ -1318,7 +1328,7 @@ def reminders_dashboard():
                            total_skipped=total_skipped, total_dry=total_dry,
                            upcoming_pending=upcoming_pending,
                            recent_log=list(reversed(reminders[-20:])),
-                           next_run=scheduler.get_job("reminder_job").next_run_time)
+                           next_run=_next_reminder_run())
 
 
 @app.route("/reminders/run", methods=["POST"])

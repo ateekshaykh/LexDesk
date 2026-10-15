@@ -19,18 +19,18 @@ bind = f"0.0.0.0:{os.environ.get('PORT', '5000')}"
 # Timeout — Render health checks need a response within 30s
 timeout = 120
 
-# Log to stdout so Render can capture logs. No gunicorn access log: the app
-# writes its own one-line-per-request JSON log that leaves out secret links
-# (password reset and email verification), which an access log would print.
-accesslog  = None
-errorlog   = "-"
-loglevel   = "info"
+# Logging. Render also starts Gunicorn with GUNICORN_CMD_ARGS="--preload
+# --access-logfile - ...", and settings in that variable override this file, so
+# `accesslog = None` would be ignored. logger_class is not overridden by it:
+# NoAccessLogger (gunicorn_logging.py) drops the access log, which would
+# otherwise print password-reset and email-verification links. The app logs
+# each request itself, without the secret part of the URL.
+errorlog     = "-"
+loglevel     = "info"
+logger_class = "gunicorn_logging.NoAccessLogger"
 
-# Do NOT preload the app. With preload_app = True the app is imported once in the
-# master process and then forked; threads do not survive a fork, so the hourly
-# reminder scheduler (an APScheduler thread started when app.py is imported)
-# would exist only in the master and never run in the worker that serves requests.
-# Without preload each worker imports the app itself, so the scheduler starts
-# where it can actually run. A startup error still shows up: the worker fails to
-# boot and the log says why. (tests/test_deploy_config.py guards this.)
-preload_app = False
+# Preloading: Render turns it on (see above), so the app is imported once in the
+# master process and then forked. The code works either way: the reminder
+# scheduler is an APScheduler thread started when app.py is imported, and in a
+# preloaded setup it keeps running in the master process, while database
+# connections are never shared across the fork (see database.py).
