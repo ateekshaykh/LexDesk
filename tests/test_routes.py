@@ -324,3 +324,27 @@ def test_case_page_says_reminders_are_paused_only_for_addresses_that_cannot_rece
     env.problems = {"c1": dict(event="soft_bounce", reason="", occurred_at="")}
     assert "paused" not in client.get("/cases/c1").data.decode()
 
+
+# ── things the outside timer and uptime checks call ───────────────────────────
+
+def test_health_answers_get_and_head_without_a_login(anon):
+    assert anon.get("/health").get_json() == {"status": "ok"}
+    assert anon.head("/health").status_code == 200
+
+
+def test_run_reminders_trigger_is_off_without_a_secret(A, anon, monkeypatch):
+    monkeypatch.setattr(A, "CRON_SECRET", "")
+    assert anon.post("/internal/run-reminders").status_code == 404
+
+
+def test_run_reminders_trigger_needs_the_bearer_secret(A, anon, monkeypatch):
+    started = []
+    monkeypatch.setattr(A, "CRON_SECRET", "s3cret")
+    monkeypatch.setattr(A, "run_scheduled_reminders", lambda source: started.append(source))
+    assert anon.post("/internal/run-reminders").status_code == 401
+    assert anon.post("/internal/run-reminders",
+                     headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert anon.get("/internal/run-reminders").status_code == 405
+    r = anon.post("/internal/run-reminders", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 202 and r.get_json() == {"status": "started"}
+
