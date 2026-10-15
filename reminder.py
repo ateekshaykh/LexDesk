@@ -24,6 +24,7 @@ service. Rules are fixed conditions, not learned behaviour.
 
 import os
 import re
+import time
 import logging
 import requests
 from datetime import datetime
@@ -41,6 +42,8 @@ from database import (
     release_job_lock,
     set_reminder_sent,
     set_second_reminder_sent,
+    claim_reminder,
+    release_reminder_claim,
     append_reminder_log,
     count_emails_sent_today,
     email_problems,
@@ -433,21 +436,24 @@ def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
             "success": False,
             "error":   "BREVO_API_KEY environment variable is not set. "
                        "Add it in Render → Environment.",
-            "raw":     {}
+            "raw":     {},
+            "not_sent": True
         }
     if not sender_email:
         return {
             "success": False,
             "error":   "BREVO_SENDER_EMAIL environment variable is not set. "
                        "Add it in Render → Environment.",
-            "raw":     {}
+            "raw":     {},
+            "not_sent": True
         }
     if not is_valid_email(to_email):
         return {
             "success": False,
             "error":   f"Invalid or missing client email '{to_email}'. "
                        f"Add the client's email in the case details.",
-            "raw":     {}
+            "raw":     {},
+            "not_sent": True
         }
 
     payload = {
@@ -469,17 +475,36 @@ def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
         if resp.status_code == 201 and "messageId" in data:
             return {"success": True, "message_id": data["messageId"], "raw": data}
         else:
+            # Brevo answered with an error, so it did not send the message.
             return {
                 "success": False,
                 "error":   translate_brevo_error(resp.status_code, data),
-                "raw":     data
+                "raw":     data,
+                "not_sent": True
             }
+    except requests.exceptions.ConnectTimeout as e:
+        return {"success": False, "error": str(e), "raw": {}, "not_sent": True}
     except requests.exceptions.RequestException as e:
+        # A timeout or dropped connection after the request went out: the email may
+        # or may not have been sent, so the caller must not assume either.
         return {"success": False, "error": str(e), "raw": {}}
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  REMINDER SERVICE — CONDITION CHECKS
 # ══════════════════════════════════════════════════════════════════════════════
+
+# ── Sending a reminder at most once ───────────────────────────────────────────
+# Order of events for each reminder:  claim it  →  email it  →  mark it sent.
+# If marking fails after the email went out, the claim stays (so no other run sends
+# it again) and the mark is retried here and at the start of every later run.
+# A claim whose email never went out is released at once when we know nothing was
+# sent; if we can't know (a timeout), it simply expires and the next run retries.
+CLAIM_TTL_SECONDS = 90 * 60
+RECORD_ATTEMPTS   = 3
+RECORD_PAUSE      = 1.0
+
+_unrecorded = {}      # (case_id, "first"|"second") -> time it was emailed, not yet marked sent
+
 
 class HearingReminderService:
     """
@@ -538,6 +563,76 @@ class HearingReminderService:
                 f"({problem['event'].replace('_', ' ')}). Correct the client's email "
                 f"address, or dismiss the warning on the case page, to resume reminders.")
 
+    def _claim(self, case_id, which):
+        """Reserve this reminder. If the database can't be asked we don't send:
+        the same outage would stop us recording it, and that is how duplicates happen."""
+        try:
+            return claim_reminder(case_id, which, CLAIM_TTL_SECONDS)
+        except Exception:
+            log.exception("Could not reserve a reminder; not sending it",
+                          extra={"case_id": case_id, "kind": which})
+            return False
+
+    def _send(self, *args):
+        """send_email, but whatever goes wrong comes back as a failed result."""
+        try:
+            return send_email(*args, self.cfg)
+        except Exception as e:                      # e.g. Brevo answered with a non-JSON page
+            log.exception("Unexpected error while emailing a reminder")
+            return {"success": False, "error": f"Unexpected error: {e}", "raw": {}}
+
+    def _release(self, case_id, which):
+        try:
+            release_reminder_claim(case_id, which)
+        except Exception:
+            log.warning("Could not release a reminder claim; it expires on its own",
+                        extra={"case_id": case_id, "kind": which}, exc_info=True)
+
+    @staticmethod
+    def _mark_sent(case_id, which, sent_at):
+        if which == "first":
+            set_reminder_sent(case_id, sent_at)
+        else:
+            set_second_reminder_sent(case_id)
+
+    def _record_sent(self, case_id, which):
+        """Mark an emailed reminder as sent, retrying briefly. Returns True if recorded."""
+        sent_at = local_now().strftime("%Y-%m-%d %H:%M:%S")
+        for attempt in range(1, RECORD_ATTEMPTS + 1):
+            try:
+                self._mark_sent(case_id, which, sent_at)
+                _unrecorded.pop((case_id, which), None)
+                return True
+            except Exception:
+                if attempt == RECORD_ATTEMPTS:
+                    break
+                time.sleep(RECORD_PAUSE)
+        _unrecorded[(case_id, which)] = sent_at
+        log.error("A reminder was emailed but could not be marked as sent; it will not be "
+                  "sent again and the mark will be retried", extra={"case_id": case_id, "kind": which})
+        return False
+
+    def _retry_unrecorded(self, case_ids):
+        """Start of a run: finish marking reminders emailed earlier whose mark failed."""
+        for (case_id, which), sent_at in list(_unrecorded.items()):
+            if case_id not in case_ids:
+                continue
+            try:
+                self._mark_sent(case_id, which, sent_at)
+                _unrecorded.pop((case_id, which), None)
+                log.info("Marked an earlier reminder as sent", extra={"case_id": case_id, "kind": which})
+            except Exception:
+                log.warning("Still cannot mark an earlier reminder as sent",
+                            extra={"case_id": case_id, "kind": which})
+
+    @staticmethod
+    def _log_quietly(case_id, title, name, email, status, message, result):
+        """Write the reminder log entry; a failure here must never undo or repeat a send."""
+        try:
+            append_reminder_log(case_id, title, name, email, status, message, api_response=result)
+        except Exception:
+            log.exception("Could not write a reminder log entry", extra={"case_id": case_id})
+
     def _quota_left(self):
         """How many more emails this lawyer may send today (DAILY_EMAIL_LIMIT)."""
         if self._sent_today is None:
@@ -565,9 +660,15 @@ class HearingReminderService:
         cases     = load_cases_for_lawyer(self.lawyer_id)   # this lawyer's cases only
         hours_win = int(self.cfg["reminder_hours_before"])
         sent = skipped = failed = 0
+        self._retry_unrecorded({c["id"] for c in cases})
 
         for case in cases:
-            outcome = self._check_and_send(case, now, hours_win)
+            try:
+                outcome = self._check_and_send(case, now, hours_win)
+            except Exception:       # one case's problem must not stop the rest
+                log.exception("Reminder check crashed for one case", extra={"case_id": case.get("id")})
+                outcome = {"case_id": case.get("id"), "title": case.get("title"),
+                           "action": "failed", "reason": "Internal error"}
             self.results.append(outcome)
             if outcome["action"] == "sent":     sent    += 1
             elif outcome["action"] == "failed": failed  += 1
@@ -576,7 +677,11 @@ class HearingReminderService:
         hrs2 = int(self.cfg.get("second_reminder_hours", 0))
         if hrs2 > 0:
             for case in cases:
-                self._check_and_send_second(case, now, hrs2)
+                try:
+                    self._check_and_send_second(case, now, hrs2)
+                except Exception:
+                    log.exception("Second reminder check crashed for one case",
+                                  extra={"case_id": case.get("id")})
 
         return {"sent": sent, "skipped": skipped, "failed": failed,
                 "total_cases": len(cases), "run_at": self.cfg["last_run"]}
@@ -646,23 +751,29 @@ class HearingReminderService:
             msg = f"Skipped: daily limit of {DAILY_EMAIL_LIMIT} reminder emails reached"
             return _skip("Daily email limit reached", msg)
 
-        result = send_email(email, name, subject, html_body, plain_body, self.cfg)
+        if (cid, "first") in _unrecorded:           # emailed already; its mark is still being retried
+            return _skip("Already sent", "Skipped: reminder already sent")
+        if not self._claim(cid, "first"):
+            return _skip("Already being sent",
+                         "Skipped: this reminder was just sent, or another run is sending it")
+
+        result = self._send(email, name, subject, html_body, plain_body)
 
         if result["success"]:
             self._sent_today += 1
-            set_reminder_sent(cid, local_now().strftime("%Y-%m-%d %H:%M:%S"))
-            append_reminder_log(cid, title, name, email, "sent",
-                                f"Email sent via Brevo. {hours_until:.1f}h to hearing. "
-                                f"Message ID: {result.get('message_id','?')}",
-                                api_response=result)
+            self._record_sent(cid, "first")
+            self._log_quietly(cid, title, name, email, "sent",
+                              f"Email sent via Brevo. {hours_until:.1f}h to hearing. "
+                              f"Message ID: {result.get('message_id','?')}", result)
             return {"case_id": cid, "title": title, "action": "sent",
                     "reason": "Email delivered", "email": email}
         else:
+            if result.get("not_sent"):
+                self._release(cid, "first")         # nothing went out: let the next run retry
             log.warning("Reminder email failed", extra={
                 "case_id": cid, "error": result.get("error", "Unknown")})
-            append_reminder_log(cid, title, name, email, "failed",
-                                f"Email failed: {result.get('error','Unknown')}",
-                                api_response=result)
+            self._log_quietly(cid, title, name, email, "failed",
+                              f"Email failed: {result.get('error','Unknown')}", result)
             return {"case_id": cid, "title": title, "action": "failed",
                     "reason": result.get("error", "Unknown error")}
 
@@ -701,23 +812,29 @@ class HearingReminderService:
                                 f"{DAILY_EMAIL_LIMIT} reminder emails reached")
             return
 
-        result = send_email(email, case.get("client_name",""),
-                            subject, html_body, plain_body, self.cfg)
+        if (case["id"], "second") in _unrecorded:
+            return
+        if not self._claim(case["id"], "second"):
+            return
+
+        result = self._send(email, case.get("client_name",""), subject, html_body, plain_body)
 
         if result["success"]:
             self._sent_today += 1
-            set_second_reminder_sent(case["id"])
+            self._record_sent(case["id"], "second")
         else:
+            if result.get("not_sent"):
+                self._release(case["id"], "second")
             log.warning("Second reminder email failed", extra={
                 "case_id": case["id"], "error": result.get("error", "Unknown")})
 
-        append_reminder_log(
+        self._log_quietly(
             case["id"], case["title"], case.get("client_name",""), email,
             "sent" if result["success"] else "failed",
             f"2nd email ({hours_until:.1f}h to hearing): "
             + (f"ID {result.get('message_id')}" if result["success"]
                else result.get("error","?")),
-            api_response=result
+            result
         )
 
 

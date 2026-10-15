@@ -331,3 +331,73 @@ def test_dismissing_leaves_reports_for_other_addresses_alone():
     assert database.clear_email_problems("c1", "a") == 0               # the old report is not about the current address
     assert _count("email_events") == 1
 
+
+# ── claiming a reminder before emailing it ────────────────────────────────────
+
+def test_a_reminder_can_be_claimed_by_only_one_caller():
+    _lawyer("a")
+    _case("c1", "a")
+    assert database.claim_reminder("c1", "first", 3600) is True
+    assert database.claim_reminder("c1", "first", 3600) is False
+
+
+def test_the_first_and_second_reminders_are_claimed_independently():
+    _lawyer("a")
+    _case("c1", "a")
+    assert database.claim_reminder("c1", "first", 3600) is True
+    assert database.claim_reminder("c1", "second", 3600) is True
+
+
+def test_a_claim_can_be_released_so_the_next_run_retries():
+    _lawyer("a")
+    _case("c1", "a")
+    database.claim_reminder("c1", "first", 3600)
+    database.release_reminder_claim("c1", "first")
+    assert database.claim_reminder("c1", "first", 3600) is True
+
+
+def test_an_old_claim_expires():
+    _lawyer("a")
+    _case("c1", "a")
+    assert database.claim_reminder("c1", "first", 3600) is True
+    assert database.claim_reminder("c1", "first", 0) is True          # held longer than the allowed time
+
+
+def test_a_reminder_already_marked_sent_cannot_be_claimed():
+    _lawyer("a")
+    _case("c1", "a")
+    database.set_reminder_sent("c1", "2026-10-15 10:00:00")
+    assert database.claim_reminder("c1", "first", 0) is False
+    database.set_second_reminder_sent("c1")
+    assert database.claim_reminder("c1", "second", 0) is False
+
+
+def test_resetting_the_reminder_flags_clears_claims_too():
+    _lawyer("a")
+    _case("c1", "a")
+    database.claim_reminder("c1", "first", 3600)
+    database.claim_reminder("c1", "second", 3600)
+    database.set_reminder_sent("c1", "2026-10-15 10:00:00")
+    assert database.reset_reminder_flags("c1", "a") is True
+    assert database.claim_reminder("c1", "first", 3600) is True
+    assert database.claim_reminder("c1", "second", 3600) is True
+
+
+def test_two_simultaneous_claims_have_exactly_one_winner():
+    import threading
+    _lawyer("a")
+    _case("c1", "a")
+    wins = []
+    barrier = threading.Barrier(6)
+
+    def go():
+        barrier.wait()
+        wins.append(database.claim_reminder("c1", "first", 3600))
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert wins.count(True) == 1 and wins.count(False) == 5
+

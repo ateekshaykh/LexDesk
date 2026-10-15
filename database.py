@@ -285,6 +285,11 @@ def init_db():
         updated_at           TEXT
     );
 
+    -- A reminder is "claimed" just before it is emailed, so two runs (or a run that
+    -- crashes and is retried) can't both send it. See claim_reminder().
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS reminder_claimed_at        TIMESTAMPTZ;
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS second_reminder_claimed_at TIMESTAMPTZ;
+
     CREATE TABLE IF NOT EXISTS documents (
         id          TEXT PRIMARY KEY,
         case_id     TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
@@ -784,10 +789,55 @@ def reset_reminder_flags(case_id: str, lawyer_id: str) -> bool:
                     UPDATE cases
                     SET reminder_sent        = FALSE,
                         reminder_sent_at     = NULL,
-                        second_reminder_sent = FALSE
+                        second_reminder_sent = FALSE,
+                        reminder_claimed_at        = NULL,
+                        second_reminder_claimed_at = NULL
                     WHERE id = %s AND lawyer_id = %s
                 """, (case_id, lawyer_id))
                 return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# Which columns each kind of reminder uses: (sent flag, claim time).
+_REMINDER_COLUMNS = {
+    "first":  ("reminder_sent",        "reminder_claimed_at"),
+    "second": ("second_reminder_sent", "second_reminder_claimed_at"),
+}
+
+
+def claim_reminder(case_id: str, which: str, ttl_seconds: int) -> bool:
+    """Reserve a reminder just before emailing it. Returns True for exactly one caller.
+
+    Fails (False) if the reminder was already sent, or another caller claimed it less
+    than ttl_seconds ago. The claim is one atomic UPDATE, so two runs can't both win it.
+    It is what stops a client getting the same email again if marking it "sent" fails
+    after the email went out: the claim is still there, so the next run leaves it alone."""
+    sent_col, claim_col = _REMINDER_COLUMNS[which]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(f"""
+                    UPDATE cases SET {claim_col} = now()
+                    WHERE id = %s AND COALESCE({sent_col}, FALSE) = FALSE
+                      AND ({claim_col} IS NULL
+                           OR {claim_col} < now() - make_interval(secs => %s))
+                    RETURNING id
+                """, (case_id, ttl_seconds))
+                return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
+def release_reminder_claim(case_id: str, which: str):
+    """Give a claim back because the email definitely was not sent, so the next run retries."""
+    _, claim_col = _REMINDER_COLUMNS[which]
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(f"UPDATE cases SET {claim_col} = NULL WHERE id = %s", (case_id,))
     finally:
         conn.close()
 

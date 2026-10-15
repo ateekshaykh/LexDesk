@@ -47,6 +47,8 @@ def svc(monkeypatch):
     monkeypatch.setattr(reminder, "count_emails_sent_today", lambda lid, since: 0)
     monkeypatch.setattr(reminder, "email_problems", problems)
     monkeypatch.setattr(reminder, "send_email", send_email)
+    monkeypatch.setattr(reminder, "claim_reminder", lambda cid, which, ttl: True)
+    monkeypatch.setattr(reminder, "release_reminder_claim", lambda cid, which: None)
     monkeypatch.setattr(reminder, "set_reminder_sent", lambda cid, at: None)
     monkeypatch.setattr(reminder, "set_second_reminder_sent",
                         lambda cid: state.set_second.append(cid))
