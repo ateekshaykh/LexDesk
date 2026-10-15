@@ -60,6 +60,8 @@ from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email)
 
+_BOOT_STARTED = time.perf_counter()
+
 # ── Logging and error alerts (set up before the app exists) ────────────────────
 setup_logging()
 SENTRY_ENABLED = init_sentry()
@@ -269,7 +271,8 @@ def scheduled_reminder_run():
 
 scheduler.add_job(scheduled_reminder_run, "interval", hours=1, id="reminder_job")
 scheduler.start()
-log.info("Reminder scheduler started", extra={"pid": os.getpid()})
+log.info("Reminder scheduler started", extra={
+    "pid": os.getpid(), "boot_seconds": round(time.perf_counter() - _BOOT_STARTED, 1)})
 
 # ── Session helpers ───────────────────────────────────────────────────────────
 def get_current_lawyer():

@@ -282,3 +282,74 @@ def test_concurrent_use_never_hands_one_connection_to_two_threads(pool):
         t.join()
     assert clashes == []
     assert len(pool) <= 8                           # never more real connections than threads
+
+
+# ── startup: connection timeout and the schema lock wait ──────────────────────
+
+def test_connections_have_a_connect_timeout(monkeypatch):
+    seen = {}
+
+    def spy(url, **kwargs):
+        seen.update(kwargs)
+        return FakeConn(url)
+
+    monkeypatch.setattr(database.psycopg2, "connect", spy)
+    database.get_conn()
+    assert seen["connect_timeout"] == database.CONNECT_TIMEOUT > 0
+
+
+class LockingConn(FakeConn):
+    """A connection whose schema update is blocked `blocked_times` times."""
+
+    def __init__(self, url, blocked_times):
+        super().__init__(url)
+        self.blocked_times = blocked_times
+        self.ddl_runs = 0
+        self.lock_timeouts = []
+
+    def cursor(self):
+        conn = self
+
+        class Cur(FakeCursor):
+            def execute(self, sql, params=None):
+                if "lock_timeout" in sql:
+                    conn.lock_timeouts.append(sql)
+                elif "CREATE TABLE" in sql:
+                    conn.ddl_runs += 1
+                    if conn.ddl_runs <= conn.blocked_times:
+                        raise psycopg2.errors.LockNotAvailable("canceling statement due to lock timeout")
+                elif "pg_stat_activity" in sql:
+                    conn._who = True
+                else:
+                    return super().execute(sql, params)
+
+            def fetchall(self):
+                return [{"pid": 1, "state": "idle in transaction", "application_name": "",
+                         "open_seconds": 400, "query": "SELECT * FROM lawyers"}]
+
+        return Cur(self)
+
+
+def _init_with(monkeypatch, blocked_times):
+    conn = LockingConn(URL, blocked_times)
+    monkeypatch.setattr(database.psycopg2, "connect", lambda url, **kw: conn)
+    return conn
+
+
+def test_schema_update_retries_when_another_session_holds_a_lock(pool, monkeypatch, caplog):
+    import logging
+    conn = _init_with(monkeypatch, blocked_times=2)
+    with caplog.at_level(logging.INFO, logger="lexdesk.database"):
+        database.init_db()
+    assert conn.ddl_runs == 3
+    assert all("20s" in s for s in conn.lock_timeouts)
+    waits = [r for r in caplog.records if "waiting for a lock" in r.getMessage()]
+    assert len(waits) == 2 and waits[0].blockers[0]["state"] == "idle in transaction"
+    assert any(r.getMessage() == "database schema ready" for r in caplog.records)
+
+
+def test_schema_update_gives_up_loudly_if_the_lock_never_clears(pool, monkeypatch):
+    conn = _init_with(monkeypatch, blocked_times=99)
+    with pytest.raises(psycopg2.errors.LockNotAvailable):
+        database.init_db()
+    assert conn.ddl_runs == database.SCHEMA_LOCK_ATTEMPTS

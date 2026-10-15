@@ -44,6 +44,9 @@ from datetime import datetime
 _log = logging.getLogger("lexdesk.database")
 
 POOL_MAX_IDLE     = int(os.environ.get("DB_POOL_MAX_IDLE", "4"))
+# Give up on one connection attempt after this many seconds. Without it a database
+# that doesn't answer can hang the app for minutes, and say nothing while it does.
+CONNECT_TIMEOUT   = int(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
 _POOL_TEST_AFTER  = 10      # seconds idle before a connection is tested before reuse
 _POOL_MAX_IDLE_S  = 300     # seconds idle before a connection is closed instead of reused
 
@@ -191,7 +194,8 @@ def get_conn(retries=1, delay=3):
     last_err = None
     for attempt in range(1, retries + 1):
         try:
-            conn = psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor)
+            conn = psycopg2.connect(url, cursor_factory=psycopg2.extras.RealDictCursor,
+                                    connect_timeout=CONNECT_TIMEOUT)
             return PooledConnection(conn, url) if POOL_MAX_IDLE > 0 else conn
         except psycopg2.OperationalError as e:
             last_err = e
@@ -378,14 +382,54 @@ def init_db():
     );
     """
     # Startup only: retry for up to ~1 minute so a cold/newly-provisioned
-    # Render database has time to become resolvable before we give up.
+    # database has time to become reachable before we give up.
+    started = time.monotonic()
     conn = get_conn(retries=12, delay=5)
+    _log.info("database reachable", extra={"seconds": round(time.monotonic() - started, 1)})
+    try:
+        # The ALTER TABLE statements need an exclusive lock on a table, so they
+        # queue behind any session still holding it open (for example the previous
+        # deploy's instance). Wait a bounded time, say who is in the way, and retry
+        # rather than sit silent.
+        for attempt in range(1, SCHEMA_LOCK_ATTEMPTS + 1):
+            try:
+                with conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SET LOCAL lock_timeout = '%ss'" % SCHEMA_LOCK_WAIT_SECONDS)
+                        cur.execute(ddl)
+                break
+            except psycopg2.errors.LockNotAvailable:
+                _log.warning("schema update is waiting for a lock held by another session",
+                             extra={"attempt": attempt, "of": SCHEMA_LOCK_ATTEMPTS,
+                                    "blockers": _active_sessions(conn)})
+                if attempt == SCHEMA_LOCK_ATTEMPTS:
+                    raise
+    finally:
+        conn.close()
+    _log.info("database schema ready", extra={"seconds": round(time.monotonic() - started, 1)})
+
+
+SCHEMA_LOCK_WAIT_SECONDS = 20
+SCHEMA_LOCK_ATTEMPTS     = 4
+
+
+def _active_sessions(conn):
+    """Other sessions that are doing something right now (for the startup log)."""
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute(ddl)
-    finally:
-        conn.close()
+                cur.execute("""
+                    SELECT pid, state, application_name,
+                           EXTRACT(EPOCH FROM now() - xact_start)::int AS open_seconds,
+                           left(query, 80) AS query
+                    FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid()
+                      AND state IS DISTINCT FROM 'idle'
+                    ORDER BY xact_start NULLS LAST LIMIT 5
+                """)
+                return [dict(r) for r in cur.fetchall()]
+    except Exception:
+        return []
 
 # ── Row → dict helpers ─────────────────────────────────────────────────────────
 
