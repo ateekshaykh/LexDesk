@@ -295,3 +295,39 @@ def test_a_failed_write_does_not_poison_the_next_use_of_the_connection():
         _lawyer("a")                                           # duplicate primary key
     _case("c1", "a")                                           # same pooled connection works again
     assert database.get_case_by_id("c1", "a") is not None
+
+
+# ── dismissing a failed-delivery warning ──────────────────────────────────────
+
+def test_dismissing_a_warning_clears_it_and_notes_it_in_the_history():
+    _lawyer("a")
+    _case("c1", "a")
+    _send_reminder("c1", "<m1@relay>")
+    database.record_email_event("<m1@relay>", "hard_bounce", "client@example.com", "", "")
+    assert "c1" in database.email_problems("a")
+    assert database.clear_email_problems("c1", "a") == 1
+    assert database.email_problems("a") == {}
+    assert any("dismissed" in e["summary"] for e in database.case_events_for("c1", "a"))
+    assert database.clear_email_problems("c1", "a") == 0               # nothing left to clear
+
+
+def test_another_lawyer_cannot_dismiss_a_warning():
+    _lawyer("a")
+    _lawyer("b")
+    _case("c1", "a")
+    _send_reminder("c1", "<m1@relay>")
+    database.record_email_event("<m1@relay>", "hard_bounce", "client@example.com", "", "")
+    assert database.clear_email_problems("c1", "b") == 0
+    assert "c1" in database.email_problems("a")
+
+
+def test_dismissing_leaves_reports_for_other_addresses_alone():
+    _lawyer("a")
+    _case("c1", "a")
+    _send_reminder("c1", "<old@relay>", email="old@example.com")
+    database.record_email_event("<old@relay>", "hard_bounce", "old@example.com", "", "")
+    fixed = dict(database.get_case_by_id("c1", "a"), client_email="new@example.com", updated_at="x")
+    database.update_case(fixed, "a")
+    assert database.clear_email_problems("c1", "a") == 0               # the old report is not about the current address
+    assert _count("email_events") == 1
+

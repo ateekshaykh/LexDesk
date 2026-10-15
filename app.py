@@ -41,7 +41,8 @@ from database import (
     reset_reminder_flags, doc_count_by_case,
     # case history + email delivery reports
     add_case_event, case_events_for, delete_case_note,
-    record_email_event, email_problems, BAD_EMAIL_EVENTS,
+    record_email_event, email_problems, clear_email_problems, BAD_EMAIL_EVENTS,
+    SUPPRESS_EMAIL_EVENTS,
     # account deletion + full data export
     delete_lawyer_account, all_case_events, all_reminders,
     # documents
@@ -1077,7 +1078,8 @@ def view_case(case_id):
                            case=case, documents=docs_for_case(case_id, lid),
                            history=case_events_for(case_id, lid),
                            email_problem=email_problems(lid, case_id).get(case_id),
-                           email_problem_text=BAD_EMAIL_EVENTS)
+                           email_problem_text=BAD_EMAIL_EVENTS,
+                           suppressed_events=SUPPRESS_EMAIL_EVENTS)
 
 
 def _describe_case_changes(old, new):
@@ -1123,6 +1125,19 @@ def add_case_note(case_id):
         add_case_event(case_id, lid, "note", note)
         flash("Note added to the case history.", "success")
     return redirect(url_for("view_case", case_id=case_id) + "#history")
+
+
+@app.route("/cases/<case_id>/email-warning/clear", methods=["POST"])
+def clear_email_warning(case_id):
+    """Dismiss a failed-delivery warning so reminders to that address are tried again."""
+    if login_required(): return redirect(url_for("login"))
+    lid = session["lawyer_id"]
+    if not get_case_by_id(case_id, lid):
+        flash("We couldn't find that case. It may have been deleted.", "error")
+        return redirect(url_for("dashboard"))
+    if clear_email_problems(case_id, lid):
+        flash("Warning dismissed. Reminders to this address will be tried again.", "success")
+    return redirect(url_for("view_case", case_id=case_id))
 
 
 @app.route("/cases/<case_id>/notes/<int:event_id>/delete", methods=["POST"])

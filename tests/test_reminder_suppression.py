@@ -1,0 +1,133 @@
+"""Reminders must not keep emailing an address that has already bounced."""
+import logging
+from datetime import timedelta
+
+import pytest
+
+import reminder
+from conftest import make_case
+
+CLIENT = "client@example.com"
+
+
+@pytest.fixture
+def svc(monkeypatch):
+    """A reminder service for one lawyer with the database and Brevo replaced."""
+    from timeutil import now as local_now
+
+    state = type("State", (), {})()
+    state.sent_to = []
+    state.log = []          # (status, message)
+    state.problems = {}
+    state.problem_lookup_fails = False
+    state.set_second = []
+
+    def hearing_in(hours):
+        when = local_now() + timedelta(hours=hours)
+        return when.strftime("%Y-%m-%d"), when.strftime("%H:%M")
+
+    state.hearing_in = hearing_in
+
+    def problems(lawyer_id):
+        if state.problem_lookup_fails:
+            raise RuntimeError("database unreachable")
+        return state.problems
+
+    def send_email(to, name, subject, html, text, cfg):
+        state.sent_to.append(to)
+        return {"success": True, "message_id": "<m@relay>", "raw": {}}
+
+    monkeypatch.setattr(reminder, "load_config", lambda lid: {
+        "reminder_hours_before": 24, "second_reminder_hours": 2, "reminders_enabled": True,
+        "last_run": None, "brevo_api_key": "k", "brevo_sender_email": "s@example.com",
+        "brevo_sender_name": "n"})
+    monkeypatch.setattr(reminder, "save_config", lambda lid, cfg: None)
+    monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
+        "id": lid, "name": "Adv. Test", "email_verified_at": "x", "phone": "1"})
+    monkeypatch.setattr(reminder, "count_emails_sent_today", lambda lid, since: 0)
+    monkeypatch.setattr(reminder, "email_problems", problems)
+    monkeypatch.setattr(reminder, "send_email", send_email)
+    monkeypatch.setattr(reminder, "set_reminder_sent", lambda cid, at: None)
+    monkeypatch.setattr(reminder, "set_second_reminder_sent",
+                        lambda cid: state.set_second.append(cid))
+    monkeypatch.setattr(reminder, "append_reminder_log",
+                        lambda cid, title, name, email, status, message, api_response=None:
+                        state.log.append((status, message)))
+
+    def run(*cases, second_hours=2):
+        monkeypatch.setattr(reminder, "load_cases_for_lawyer", lambda lid: list(cases))
+        service = reminder.HearingReminderService("L")
+        service.cfg["second_reminder_hours"] = second_hours
+        return service.run()
+
+    state.run = run
+    return state
+
+
+def _case(svc, hours=5, **kw):
+    date, time_ = svc.hearing_in(hours)
+    return make_case(1, hearing_date=date, hearing_time=time_, client_email=CLIENT, **kw)
+
+
+def _problem(event):
+    return {"c1": {"event": event, "reason": "", "occurred_at": ""}}
+
+
+def test_a_case_with_no_problem_is_emailed(svc):
+    result = svc.run(_case(svc), second_hours=0)
+    assert result["sent"] == 1 and svc.sent_to == [CLIENT]
+
+
+@pytest.mark.parametrize("event", ["hard_bounce", "invalid_email", "spam"])
+def test_addresses_that_cannot_receive_mail_are_not_emailed_again(svc, event):
+    svc.problems = _problem(event)
+    result = svc.run(_case(svc), second_hours=0)
+    assert result["sent"] == 0 and result["skipped"] == 1 and svc.sent_to == []
+    status, message = svc.log[-1]
+    assert status == "skipped" and "bounced" in message and CLIENT in message
+    assert "dismiss the warning" in message
+
+
+@pytest.mark.parametrize("event", ["soft_bounce", "blocked", "error"])
+def test_temporary_problems_only_warn_and_reminders_still_go_out(svc, event):
+    svc.problems = _problem(event)
+    result = svc.run(_case(svc), second_hours=0)
+    assert result["sent"] == 1 and svc.sent_to == [CLIENT]
+
+
+def test_if_the_bounce_check_fails_the_reminder_is_sent_anyway(svc, caplog):
+    svc.problem_lookup_fails = True
+    with caplog.at_level(logging.WARNING, logger="lexdesk.reminders"):
+        result = svc.run(_case(svc), second_hours=0)
+    assert result["sent"] == 1 and svc.sent_to == [CLIENT]
+    assert any("sending anyway" in r.getMessage() for r in caplog.records)
+
+
+def test_other_cases_are_unaffected(svc):
+    other = make_case(2, hearing_date=svc.hearing_in(5)[0], hearing_time=svc.hearing_in(5)[1],
+                      client_email="other@example.com")
+    svc.problems = _problem("hard_bounce")                   # only c1
+    result = svc.run(_case(svc), other, second_hours=0)
+    assert result["sent"] == 1 and svc.sent_to == ["other@example.com"]
+
+
+def test_the_lookup_is_done_once_per_run_not_once_per_case(svc, monkeypatch):
+    calls = []
+    monkeypatch.setattr(reminder, "email_problems", lambda lid: calls.append(lid) or {})
+    cases = [make_case(i, hearing_date=svc.hearing_in(5)[0], hearing_time=svc.hearing_in(5)[1])
+             for i in range(5)]
+    svc.run(*cases, second_hours=0)
+    assert len(calls) == 1
+
+
+def test_the_second_reminder_is_also_held_back(svc):
+    svc.problems = _problem("hard_bounce")
+    svc.run(_case(svc, hours=1))                              # inside the 2 h second-reminder window
+    assert svc.sent_to == [] and svc.set_second == []
+    assert any(status == "skipped" and "bounced" in msg for status, msg in svc.log)
+
+
+def test_a_soft_bounce_does_not_hold_back_the_second_reminder(svc):
+    svc.problems = _problem("soft_bounce")
+    svc.run(_case(svc, hours=1))
+    assert svc.set_second == ["c1"]

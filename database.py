@@ -1381,6 +1381,10 @@ BAD_EMAIL_EVENTS = {
     "spam":          "The client's mail provider marked it as spam.",
 }
 TRACKED_EMAIL_EVENTS = set(BAD_EMAIL_EVENTS) | {"delivered"}
+# Reports after which we stop emailing that address. A full mailbox or a temporary
+# block can clear up, so those only warn; an address that doesn't exist, or whose
+# owner reported our mail as spam, should not be sent to again.
+SUPPRESS_EMAIL_EVENTS = {"hard_bounce", "invalid_email", "spam"}
 
 
 def normalize_message_id(message_id):
@@ -1505,5 +1509,33 @@ def all_reminders(lawyer_id: str):
                 FROM reminder_log WHERE lawyer_id = %s ORDER BY id
             """, (lawyer_id,))
             return _rows(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def clear_email_problems(case_id: str, lawyer_id: str) -> int:
+    """The lawyer says the client's current address is fine after all (for example the
+    client's mailbox was fixed): forget the failed-delivery reports for it so reminders
+    are tried again. Returns how many reports were removed."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    DELETE FROM email_events e
+                    USING cases c
+                    WHERE e.case_id = c.id AND c.id = %s AND c.lawyer_id = %s
+                      AND e.lawyer_id = c.lawyer_id
+                      AND e.email = lower(btrim(c.client_email))
+                """, (case_id, lawyer_id))
+                removed = cur.rowcount
+                if removed:
+                    cur.execute("""
+                        INSERT INTO case_events (case_id, lawyer_id, kind, summary, created_at)
+                        VALUES (%s, %s, 'email_problem', %s, %s)
+                    """, (case_id, lawyer_id,
+                          "Email warning dismissed: reminders will be tried again.",
+                          local_now().strftime("%Y-%m-%d %H:%M:%S")))
+                return removed
     finally:
         conn.close()

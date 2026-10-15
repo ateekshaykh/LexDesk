@@ -43,6 +43,8 @@ from database import (
     set_second_reminder_sent,
     append_reminder_log,
     count_emails_sent_today,
+    email_problems,
+    SUPPRESS_EMAIL_EVENTS,
     load_config,
     save_config,
 )
@@ -508,12 +510,33 @@ class HearingReminderService:
         self.results   = []
         self._sent_today = None     # looked up the first time we are about to send
         self._lawyer_row = None     # the sending lawyer, loaded when first needed
+        self._problems = None       # cases whose client email has a failed delivery
 
     def _lawyer(self):
         """The sending lawyer's account (name, phone, ...), shown in the email."""
         if self._lawyer_row is None:
             self._lawyer_row = find_lawyer_by_id(self.lawyer_id) or {}
         return self._lawyer_row
+
+    def _bounced(self, case):
+        """The failed-delivery report that makes this case's client address unsafe to
+        email, or None. If the lookup itself fails we send anyway: a missed reminder
+        costs more than one more email to an address that may have bounced."""
+        if self._problems is None:
+            try:
+                self._problems = email_problems(self.lawyer_id)
+            except Exception:
+                log.warning("Could not check for bounced client emails; sending anyway",
+                            exc_info=True)
+                self._problems = {}
+        problem = self._problems.get(case["id"])
+        return problem if problem and problem["event"] in SUPPRESS_EMAIL_EVENTS else None
+
+    @staticmethod
+    def _bounced_message(email, problem):
+        return (f"Skipped: the last email to {email} bounced "
+                f"({problem['event'].replace('_', ' ')}). Correct the client's email "
+                f"address, or dismiss the warning on the case page, to resume reminders.")
 
     def _quota_left(self):
         """How many more emails this lawyer may send today (DAILY_EMAIL_LIMIT)."""
@@ -603,6 +626,11 @@ class HearingReminderService:
         if case.get("reminder_sent"):
             return _skip("Already sent", "Skipped: reminder already sent")
 
+        # C6 — The address has not already bounced
+        problem = self._bounced(case)
+        if problem:
+            return _skip("Client email bounced", self._bounced_message(email, problem))
+
         # ── All conditions met ─────────────────────────────────────────────────
         subject, html_body, plain_body = build_email(case, "first", self._lawyer())
 
@@ -650,6 +678,12 @@ class HearingReminderService:
 
         hours_until = (h_date - now).total_seconds() / 3600
         if not (0 <= hours_until <= hrs2): return
+
+        problem = self._bounced(case)
+        if problem:
+            append_reminder_log(case["id"], case["title"], case.get("client_name", ""),
+                                email, "skipped", self._bounced_message(email, problem))
+            return
 
         subject, html_body, plain_body = build_email(case, "second", self._lawyer())
 

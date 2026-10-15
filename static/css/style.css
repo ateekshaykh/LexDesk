@@ -1523,3 +1523,5 @@ button[disabled].btn-apple { opacity: 0.5; cursor: not-allowed; }
 /* ── Sign-in: keep me signed in ── */
 .remember-row { display: flex; align-items: center; gap: .55rem; font-size: 13.5px; margin: .25rem 0 0; cursor: pointer; }
 .remember-row input { width: 16px; height: 16px; margin: 0; }
+.email-alert-form { display: inline; margin-left: .25rem; }
+.email-alert-form button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; }

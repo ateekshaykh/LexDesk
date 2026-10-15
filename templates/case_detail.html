@@ -39,6 +39,12 @@
       {{ email_problem_text.get(email_problem.event, '') }}
       The client may not know about their hearing. Check the address with them and
       <a href="{{ url_for('edit_case', case_id=case.id) }}">correct it</a>, or contact them another way.
+      {% if email_problem.event in suppressed_events %}Reminders to this address are paused until you do.{% endif %}
+      <form method="POST" action="{{ url_for('clear_email_warning', case_id=case.id) }}" class="email-alert-form"
+            data-confirm="Is the address correct, and you want reminders tried again?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <button type="submit">The address is correct, try again</button>
+      </form>
     </div>
   </div>
   {% endif %}

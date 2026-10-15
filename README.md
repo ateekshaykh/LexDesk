@@ -24,7 +24,7 @@ clients an automatic reminder before each hearing.
 | Case history | Hearing, status, stage, court and client-email changes are logged automatically; add your own notes |
 | Documents | PDF, image and Word files per case, checked against their real content, stored in the database with a per-lawyer cap |
 | Reminders | Email to the client before each hearing (default 24 h, plus a second at 2 h), per-lawyer settings, dry run, full log |
-| Delivery tracking | Brevo reports bounces and blocks back to the app; a warning shows when a client's email address is wrong |
+| Delivery tracking | Brevo reports bounces and blocks back to the app; a warning shows when a client's email address is wrong, and reminders to an address that doesn't exist (or marked us as spam) pause until it is corrected or the warning is dismissed |
 | Export | Case list as CSV, printable cause list (save as PDF), and a ZIP of all your data |
 | Account deletion | Permanently deletes your account and everything in it, after a password check |
 | Legal pages | Privacy Policy and Terms of Use |

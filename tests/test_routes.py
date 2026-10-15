@@ -297,3 +297,30 @@ def test_error_page_has_nonce_too(anon):
     assert r.status_code == 404
     nonce = re.search(r"'nonce-([^']+)'", r.headers["Content-Security-Policy"]).group(1)
     assert nonce in r.data.decode()
+
+
+# ── dismissing a failed-delivery warning ──────────────────────────────────────
+
+def test_dismissing_the_warning_calls_the_database_for_the_lawyers_own_case(A, client, env, monkeypatch):
+    env.cases = [make_case(1)]
+    cleared = []
+    monkeypatch.setattr(A, "clear_email_problems", lambda cid, lid: cleared.append((cid, lid)) or 1)
+    r = client.post("/cases/c1/email-warning/clear")
+    assert r.status_code == 302 and cleared == [("c1", "L")]
+
+
+def test_dismissing_a_warning_on_someone_elses_case_does_nothing(A, client, env, monkeypatch):
+    cleared = []
+    monkeypatch.setattr(A, "clear_email_problems", lambda cid, lid: cleared.append(cid) or 1)
+    r = client.post("/cases/not-mine/email-warning/clear")
+    assert r.status_code == 302 and cleared == []
+
+
+def test_case_page_says_reminders_are_paused_only_for_addresses_that_cannot_receive(client, env):
+    env.cases = [make_case(1)]
+    env.problems = {"c1": dict(event="hard_bounce", reason="", occurred_at="")}
+    html = client.get("/cases/c1").data.decode()
+    assert "paused" in html and "The address is correct, try again" in html
+    env.problems = {"c1": dict(event="soft_bounce", reason="", occurred_at="")}
+    assert "paused" not in client.get("/cases/c1").data.decode()
+
