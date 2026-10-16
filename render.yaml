@@ -20,6 +20,8 @@ services:
         sync: false
       - key: BREVO_WEBHOOK_SECRET
         sync: false                  # optional: enables bounce tracking (see README)
+      - key: HEARTBEAT_URL
+        sync: false                  # optional: pinged after each reminder run (see README, Monitoring)
       - key: SENTRY_DSN
         sync: false                  # optional: error alerts (see README, Monitoring)
       - key: BREVO_SENDER_NAME

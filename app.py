@@ -441,6 +441,12 @@ if not CRON_SECRET:
     log.warning("CRON_SECRET is not set: the external trigger is off, so "
                 "reminders only run while the app happens to be awake.")
 
+def _version():
+    """The short commit hash Render deployed, so you can tell which version is live."""
+    commit = os.environ.get("RENDER_GIT_COMMIT", "").strip()
+    return {"version": commit[:7]} if commit else {}
+
+
 @app.route("/health")
 @limiter.limit("60 per minute")
 def health():
@@ -455,8 +461,8 @@ def health():
                 conn.close()
         except Exception:
             return jsonify(status="degraded", database="unreachable"), 503
-        return jsonify(status="ok", database="ok")
-    return jsonify(status="ok")
+        return jsonify(status="ok", database="ok", **_version())
+    return jsonify(status="ok", **_version())
 
 
 @app.route("/internal/run-reminders", methods=["POST"])

@@ -242,6 +242,7 @@ always-on instance is the straightforward fix.
 | Variable | Default | What it is |
 |---|---|---|
 | `SENTRY_DSN` | off | Turns on error alerts (see [Monitoring](#-monitoring)) |
+| `HEARTBEAT_URL` | off | A ping URL (e.g. Healthchecks.io) hit after every finished reminder run, so you are alerted when the hourly job stops (see [Monitoring](#-monitoring)). Must start with `https://` |
 | `SENTRY_ENVIRONMENT` | `production` | Label shown on Sentry events |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`… |
 | `LOG_FORMAT` | `json` | `text` for readable local logs |
@@ -288,7 +289,17 @@ if you want a failing run to block merging.
   as `SENTRY_DSN` on Render. Sentry then emails you when the app crashes **or when an hourly reminder run has
   failed emails**. Without `SENTRY_DSN` nothing is sent anywhere. Names, emails, form data, cookies, local
   variables and password-reset or verification links are stripped before sending.
-- **Uptime.** A sleeping or suspended app can't report its own absence. A free uptime monitor on `/health` covers that.
+- **Is the hourly job still running? (recommended).** A sleeping or suspended app can't report its own absence, and
+  the thing you actually care about is that reminders keep going out. Create a free check at
+  [healthchecks.io](https://healthchecks.io): *Period* 1 hour, *Grace time* 90 minutes, with your email as the
+  alert. Paste its ping URL into `HEARTBEAT_URL` on Render. After each finished reminder run the app pings it (and
+  pings its `/fail` address if any email failed), and Healthchecks emails you when the pings stop or a run fails.
+  Note that Healthchecks sees the first ping only after the first run, so it shows "new" until then.
+- **Don't use a 5-minute uptime pinger on the free plan.** It would keep the app awake around the clock, which Render's
+  staff say goes against the spirit of the free tier. The heartbeat above, plus the failure alerts on the cron-job.org
+  reminder job (Step 5), already tell you when something is wrong, without waking the app more than the hourly
+  reminder job does. `/health` shows `{"status":"ok","version":"<commit>"}`, and `/health?db=1` also tests the
+  database. Use them by hand, or from a paid always-on instance with a real uptime monitor.
 
 ---
 

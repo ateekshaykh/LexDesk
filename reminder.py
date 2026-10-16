@@ -873,6 +873,29 @@ def run_all_reminders():
 _RUN_GAP_SECONDS  = 50 * 60     # at most one automatic run per ~hour
 _RUN_HOLD_SECONDS = 15 * 60     # a crashed run frees the lock after this
 
+# ── Dead-man's-switch heartbeat ───────────────────────────────────────────────
+# If HEARTBEAT_URL is set (e.g. a free Healthchecks.io check), every finished reminder
+# run pings it; a run that had failed emails pings its /fail address. The monitoring
+# service alerts when the pings STOP, which is how you learn the hourly job is not
+# running at all (app suspended, crashed, database down), something the app cannot
+# report itself. Nothing personal is sent: the request carries no data.
+HEARTBEAT_URL = os.environ.get("HEARTBEAT_URL", "").strip()
+
+
+def send_heartbeat(ok=True):
+    """Best-effort ping; never raises and never delays the run for long."""
+    if not HEARTBEAT_URL:
+        return
+    if not HEARTBEAT_URL.lower().startswith("https://"):
+        log.warning("HEARTBEAT_URL must start with https://; heartbeat not sent")
+        return
+    url = HEARTBEAT_URL if ok else HEARTBEAT_URL.rstrip("/") + "/fail"
+    try:
+        requests.get(url, timeout=5)
+    except Exception as e:
+        log.warning("Could not send the reminder heartbeat: %s", e.__class__.__name__)
+
+
 def run_scheduled_reminders(source="scheduler"):
     """Run everyone's reminders unless one is already running or ran this hour.
     Returns the per-lawyer summary, or None if it was skipped."""
@@ -898,6 +921,7 @@ def run_scheduled_reminders(source="scheduler"):
             log.error("Reminder run finished with %s failed email(s)", totals["failed"], extra=fields)
         else:
             log.info("Reminder run finished", extra=fields)
+        send_heartbeat(ok=not totals["failed"])
         return summary
     finally:
         try:
