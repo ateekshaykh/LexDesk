@@ -852,8 +852,8 @@ def logout():
 PAGE_SIZE = 12
 STATUSES  = ("Active", "Adjourned", "Pending", "Closed")
 SORTS = {
-    "hearing_asc":  "Hearing date (soonest first)",
-    "hearing_desc": "Hearing date (latest first)",
+    "hearing_asc":  "Soonest hearing",
+    "hearing_desc": "Latest hearing",
     "title":        "Title (A–Z)",
     "newest":       "Recently added",
 }

@@ -1051,13 +1051,16 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 [hidden] { display: none !important; }
 
 .dash-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.5rem; }
-.dash-search { position: relative; flex: 1 1 260px; }
+/* The search box takes the spare room; the dropdowns have a fixed starting size so a long option
+   can't widen one and push the Search button onto its own row. */
+.dash-search { position: relative; flex: 1 1 200px; min-width: 180px; }
+.dash-toolbar > .btn-apple { flex: 0 0 auto; }
 .dash-search i {
   position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
   color: var(--text-tertiary); font-size: 13px; pointer-events: none;
 }
 .dash-search input { padding-left: 36px; }
-.dash-status { width: auto; flex: 0 0 auto; min-width: 160px; }
+.dash-status { width: auto; flex: 0 1 165px; min-width: 130px; max-width: 220px; }
 .dash-count { font-size: 12.5px; color: var(--text-tertiary); margin-bottom: 0.75rem; }
 
 @media (max-width: 700px) {
