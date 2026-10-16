@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Confirm New Email — LexDesk{% endblock %}
+
+{# No footer on the sign in / sign up pages #}
+{% block site_footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-card">
+
+    <!-- Logo -->
+    <div class="auth-logo">
+      <a href="{{ url_for('index') }}" class="auth-logo-link" title="Back to the LexDesk homepage">
+        <img class="icon" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="LexDesk — home" />
+      </a>
+      <h1>Confirm your new email</h1>
+      <p>One click and you sign in with it from now on.</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('confirm_email_change', token=token) }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+      <p class="text-muted" style="text-align:center;margin-bottom:1.25rem;">
+        Use <strong>{{ email }}</strong> as the email address for your LexDesk account.
+        Your other devices will be signed out.
+      </p>
+
+      <button type="submit" class="btn-apple btn-primary-apple mt-2">
+        Confirm new email
+      </button>
+    </form>
+
+  </div>
+</div>
+{% endblock %}

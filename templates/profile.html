@@ -53,7 +53,7 @@
       <!-- Read-only fields -->
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="email_readonly">Email (cannot change)</label>
+          <label class="form-label" for="email_readonly">Email (change it below)</label>
           <input class="form-control-apple" type="email" id="email_readonly" name="email_readonly"
                  value="{{ lawyer.email }}" autocomplete="email" disabled
                  style="opacity:0.5;cursor:not-allowed;" />
@@ -105,6 +105,34 @@
       </div>
       <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
         Change password
+      </button>
+    </form>
+  </div>
+
+  <!-- Change email -->
+  <div class="profile-card" id="change-email" style="margin-top:1.25rem;">
+    <h2 class="dash-table-title" style="margin-bottom:0.25rem;">Change email address</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1.25rem;">
+      You sign in with <strong>{{ lawyer.email }}</strong>. To switch to another address, enter it with your
+      password. We email a link to the new address, and nothing changes until you open it. Your other
+      devices are then signed out.
+    </p>
+    <form method="POST" action="{{ url_for('request_email_change') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="new_email">New email address</label>
+          <input class="form-control-apple" type="email" id="new_email" name="new_email"
+                 autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="email_change_password">Your password</label>
+          <input class="form-control-apple" type="password" id="email_change_password" name="password"
+                 autocomplete="current-password" required />
+        </div>
+      </div>
+      <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
+        Send confirmation link
       </button>
     </form>
   </div>

@@ -401,3 +401,90 @@ def test_two_simultaneous_claims_have_exactly_one_winner():
         t.join()
     assert wins.count(True) == 1 and wins.count(False) == 5
 
+
+# ── changing the account email ────────────────────────────────────────────────
+
+def test_a_change_link_works_only_as_a_change_link_and_a_verify_link_only_as_a_verify_link():
+    _lawyer("a")
+    database.create_email_verification("a", "new@example.com", "h-change", 60, "change")
+    database.create_email_verification("a", "a@example.com", "h-verify", 60)         # default purpose
+    assert database.find_valid_email_verification("h-change", "change") is not None
+    assert database.find_valid_email_verification("h-change") is None                # not a verify link
+    assert database.find_valid_email_verification("h-verify") is not None
+    assert database.find_valid_email_verification("h-verify", "change") is None
+    assert database.consume_email_verification("h-change") is None                   # can't verify with it
+    assert database.apply_email_change("h-verify") is None                           # can't change with it
+
+
+def test_a_new_link_of_one_purpose_does_not_cancel_the_other_purposes_link():
+    _lawyer("a")
+    database.create_email_verification("a", "a@example.com", "h-verify", 60)
+    database.create_email_verification("a", "new@example.com", "h-change", 60, "change")
+    assert database.find_valid_email_verification("h-verify") is not None
+    database.create_email_verification("a", "newer@example.com", "h-change2", 60, "change")
+    assert database.find_valid_email_verification("h-change", "change") is None      # replaced by the newer one
+    assert database.find_valid_email_verification("h-change2", "change") is not None
+
+
+def test_requests_are_counted_per_purpose():
+    _lawyer("a")
+    database.create_email_verification("a", "a@example.com", "h1", 60)
+    database.create_email_verification("a", "n@example.com", "h2", 60, "change")
+    assert database.count_recent_email_verifications("a", 60) == 1
+    assert database.count_recent_email_verifications("a", 60, "change") == 1
+
+
+def test_confirming_a_change_switches_the_login_email_and_signs_other_devices_out():
+    _lawyer("a")
+    before = database.find_lawyer_by_id("a")
+    database.create_email_verification("a", "new@example.com", "h", 60, "change")
+    result = database.apply_email_change("h")
+    assert result["old_email"] == "a@example.com" and result["new_email"] == "new@example.com"
+    assert result["session_version"] == before["session_version"] + 1
+    assert database.find_lawyer_by_email("new@example.com")["id"] == "a"
+    assert database.find_lawyer_by_email("a@example.com") is None
+    assert database.find_lawyer_by_id("a")["email_verified_at"] is not None          # the new address is proven
+
+
+def test_a_change_link_works_once():
+    _lawyer("a")
+    database.create_email_verification("a", "new@example.com", "h", 60, "change")
+    assert database.apply_email_change("h") is not None
+    assert database.apply_email_change("h") is None
+
+
+def test_an_expired_change_link_does_nothing():
+    _lawyer("a")
+    database.create_email_verification("a", "new@example.com", "h", -5, "change")
+    assert database.apply_email_change("h") is None
+    assert database.find_lawyer_by_email("a@example.com") is not None
+
+
+def test_if_someone_else_took_the_address_meanwhile_nothing_changes():
+    _lawyer("a")
+    _lawyer("b", email="taken@example.com")
+    database.create_email_verification("a", "taken@example.com", "h", 60, "change")
+    assert database.apply_email_change("h") == {"taken": True}
+    assert database.find_lawyer_by_id("a")["email"] == "a@example.com"
+    assert database.find_lawyer_by_id("b")["email"] == "taken@example.com"
+
+
+def test_changing_the_email_cancels_links_that_were_sent_to_the_old_address():
+    _lawyer("a")
+    database.create_password_reset("a", "reset-hash", 30)
+    database.create_email_verification("a", "a@example.com", "verify-hash", 60)
+    database.create_email_verification("a", "new@example.com", "h", 60, "change")
+    database.apply_email_change("h")
+    assert database.find_valid_password_reset("reset-hash") is None
+    assert database.find_valid_email_verification("verify-hash") is None
+
+
+def test_changing_the_email_leaves_other_accounts_alone():
+    _lawyer("a")
+    _lawyer("b")
+    before = database.find_lawyer_by_id("b")
+    database.create_email_verification("a", "new@example.com", "h", 60, "change")
+    database.apply_email_change("h")
+    after = database.find_lawyer_by_id("b")
+    assert after["email"] == before["email"] and after["session_version"] == before["session_version"]
+

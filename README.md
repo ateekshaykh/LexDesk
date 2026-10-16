@@ -18,7 +18,7 @@ clients an automatic reminder before each hearing.
 
 | Area | What it does |
 |---|---|
-| Accounts | Register, sign in, "keep me signed in", forgot-password by email, email verification, sign out of all devices |
+| Accounts | Register, sign in, "keep me signed in", forgot-password by email, email verification, change your email (confirmed at the new address), sign out of all devices |
 | Cases | Add, edit, delete; client details, court, hearing date and time, stage, status, remarks |
 | Dashboard | Search, filter by status and court, sort, 12 cases per page |
 | Case history | Hearing, status, stage, court and client-email changes are logged automatically; add your own notes |

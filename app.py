@@ -45,6 +45,7 @@ from database import (
     SUPPRESS_EMAIL_EVENTS,
     # account deletion + full data export
     delete_lawyer_account, all_case_events, all_reminders,
+    apply_email_change,
     # documents
     docs_for_case, get_doc_by_id, get_doc_bytes,
     storage_used_bytes, insert_doc_within_quota,
@@ -59,7 +60,10 @@ from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
                       DAILY_EMAIL_LIMIT)
 from account_emails import (build_password_reset_email, build_password_changed_email,
-                            build_verification_email, send_account_email)
+                            build_verification_email, send_account_email,
+                            build_email_change_confirm_email,
+                            build_email_change_requested_notice,
+                            build_email_changed_notice)
 
 _BOOT_STARTED = time.perf_counter()
 
@@ -1414,6 +1418,110 @@ def profile():
         return redirect(url_for("profile"))
     return render_template("profile.html", lawyer=lawyer,
                            min_password_length=MIN_PASSWORD_LENGTH)
+
+
+EMAIL_CHANGE_LINK_HOURS   = 24
+EMAIL_CHANGE_MAX_PER_HOUR = 3        # requests per account per hour
+
+
+def _background(fn, *args, name):
+    threading.Thread(target=fn, args=args, name=name, daemon=True).start()
+
+
+def _send_email_change_emails(lawyer_id, new_email, token, base_url):
+    """Background job: mail the confirmation link to the NEW address and a heads-up to the old one."""
+    try:
+        lawyer = find_lawyer_by_id(lawyer_id)
+        if not lawyer:
+            return
+        link = f"{base_url}/confirm-email-change/{token}"
+        result = send_account_email(
+            dict(lawyer, email=new_email),
+            *build_email_change_confirm_email(lawyer["name"], new_email, link,
+                                              EMAIL_CHANGE_LINK_HOURS))
+        if not result.get("success"):
+            log.error("Email-change confirmation not sent: %s", result.get("error", "unknown error"))
+        send_account_email(lawyer, *build_email_change_requested_notice(
+            lawyer["name"], new_email, f"{base_url}/forgot-password"))
+    except Exception:
+        log.exception("Email change: could not send the emails")
+
+
+@app.route("/profile/email", methods=["POST"])
+@limiter.limit("5 per hour")
+def request_email_change():
+    """Ask to use a new email address. Nothing changes until the link mailed to the
+    new address is opened."""
+    if login_required(): return redirect(url_for("login"))
+    lawyer    = get_current_lawyer()
+    back      = url_for("profile") + "#change-email"
+    new_email = request.form.get("new_email", "").strip().lower()
+    password  = request.form.get("password", "")
+
+    if not check_password_hash(lawyer["password"], password):
+        flash("That password is incorrect, so your email was not changed.", "error")
+    elif not is_valid_email(new_email):
+        flash("Enter one valid email address, like name@example.com.", "error")
+    elif new_email == lawyer["email"]:
+        flash("That is already your email address.", "error")
+    elif find_lawyer_by_email(new_email):
+        flash("That email address is already used by another LexDesk account.", "error")
+    elif count_recent_email_verifications(lawyer["id"], 60, "change") >= EMAIL_CHANGE_MAX_PER_HOUR:
+        flash("You've asked for a few changes in the last hour. Please check your inbox "
+              "and spam folder, or try again a little later.", "error")
+    else:
+        token = secrets.token_urlsafe(32)
+        create_email_verification(lawyer["id"], new_email, _hash_token(token),
+                                  EMAIL_CHANGE_LINK_HOURS * 60, "change")
+        _background(_send_email_change_emails, lawyer["id"], new_email, token,
+                    _public_base_url(), name="email-change")
+        flash(f"We've sent a confirmation link to {new_email}. Your email stays "
+              f"{lawyer['email']} until you open it.", "success")
+    return redirect(back)
+
+
+@app.route("/confirm-email-change/<token>", methods=["GET", "POST"])
+@limiter.limit("20 per hour", methods=["POST"])
+def confirm_email_change(token):
+    signed_in = "lawyer_id" in session
+    token_hash = _hash_token(token) if len(token) <= 100 else None
+    record = find_valid_email_verification(token_hash, "change") if token_hash else None
+    if record and request.method == "POST":
+        result = apply_email_change(token_hash)
+        if result and result.get("taken"):
+            flash("That email address was taken by another account in the meantime, "
+                  "so nothing was changed. Choose a different address on your Profile page.",
+                  "error")
+            return redirect(url_for("profile") if signed_in else url_for("login"))
+        if result:
+            if session.get("lawyer_id") == result["lawyer_id"]:
+                session["sv"] = result["session_version"]      # keep this device signed in
+            flash(f"Your email address is now {result['new_email']}. "
+                  "Use it to sign in from now on.", "success")
+            _background(_send_email_changed_notice, result["lawyer_id"], result["name"],
+                        result["old_email"], result["new_email"], _public_base_url(),
+                        name="email-changed")
+            if session.get("lawyer_id") == result["lawyer_id"]:
+                return redirect(url_for("profile"))
+            return redirect(url_for("login"))
+        record = None
+    if not record:
+        flash("That link has expired or was already used. You can ask for the change "
+              "again on your Profile page.", "error")
+        return redirect(url_for("profile") if signed_in else url_for("login"))
+    return _no_store(make_response(
+        render_template("confirm_email_change.html", token=token, email=record["email"])))
+
+
+def _send_email_changed_notice(lawyer_id, name, old_email, new_email, base_url):
+    """Background job: tell the OLD address that the change happened."""
+    try:
+        when = local_now().strftime("%d %b %Y, %H:%M")
+        send_account_email(
+            {"id": lawyer_id, "name": name, "email": old_email},
+            *build_email_changed_notice(name, new_email, when, f"{base_url}/forgot-password"))
+    except Exception:
+        log.exception("Email change: could not send the notice to the old address")
 
 
 @app.route("/profile/password", methods=["POST"])

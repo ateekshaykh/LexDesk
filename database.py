@@ -382,6 +382,10 @@ def init_db():
     );
     CREATE INDEX IF NOT EXISTS idx_email_verifications_lawyer ON email_verifications (lawyer_id);
 
+    -- 'verify' confirms the address an account was created with; 'change' confirms a
+    -- NEW address the lawyer asked to switch to. A link works only for its own purpose.
+    ALTER TABLE email_verifications ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'verify';
+
     -- "Forgot password" links. Only a hash of each token is stored, so a copy
     -- of the database can't be used to reset anyone's password.
     CREATE TABLE IF NOT EXISTS password_resets (
@@ -1066,21 +1070,21 @@ def append_reminder_log(case_id, case_title, client_name, client_email,
 # ══════════════════════════════════════════════════════════════════════════════
 
 def create_email_verification(lawyer_id: str, email: str, token_hash: str,
-                              valid_minutes: int):
-    """Store a new verification token. Any earlier link for this account stops
-    working, so only the newest email is valid."""
+                              valid_minutes: int, purpose: str = "verify"):
+    """Store a new verification token. Any earlier link of the same purpose for this
+    account stops working, so only the newest email is valid."""
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
                 cur.execute("""
                     UPDATE email_verifications SET used_at = now()
-                     WHERE lawyer_id = %s AND used_at IS NULL
-                """, (lawyer_id,))
+                     WHERE lawyer_id = %s AND purpose = %s AND used_at IS NULL
+                """, (lawyer_id, purpose))
                 cur.execute("""
-                    INSERT INTO email_verifications (token_hash, lawyer_id, email, expires_at)
-                    VALUES (%s, %s, %s, now() + make_interval(mins => %s))
-                """, (token_hash, lawyer_id, email, valid_minutes))
+                    INSERT INTO email_verifications (token_hash, lawyer_id, email, expires_at, purpose)
+                    VALUES (%s, %s, %s, now() + make_interval(mins => %s), %s)
+                """, (token_hash, lawyer_id, email, valid_minutes, purpose))
                 cur.execute("""
                     DELETE FROM email_verifications
                      WHERE expires_at < now() - interval '1 day'
@@ -1089,28 +1093,30 @@ def create_email_verification(lawyer_id: str, email: str, token_hash: str,
         conn.close()
 
 
-def count_recent_email_verifications(lawyer_id: str, minutes: int) -> int:
+def count_recent_email_verifications(lawyer_id: str, minutes: int, purpose: str = "verify") -> int:
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT COUNT(*) AS n FROM email_verifications
-                 WHERE lawyer_id = %s AND created_at > now() - make_interval(mins => %s)
-            """, (lawyer_id, minutes))
+                 WHERE lawyer_id = %s AND purpose = %s
+                   AND created_at > now() - make_interval(mins => %s)
+            """, (lawyer_id, purpose, minutes))
             return int(cur.fetchone()["n"])
     finally:
         conn.close()
 
 
-def find_valid_email_verification(token_hash: str):
-    """{'lawyer_id', 'email'} if the token is unused and unexpired, else None."""
+def find_valid_email_verification(token_hash: str, purpose: str = "verify"):
+    """{'lawyer_id', 'email'} if the token is unused, unexpired and of this purpose, else None."""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT lawyer_id, email FROM email_verifications
-                 WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
-            """, (token_hash,))
+                 WHERE token_hash = %s AND purpose = %s
+                   AND used_at IS NULL AND expires_at > now()
+            """, (token_hash, purpose))
             return _row(cur.fetchone())
     finally:
         conn.close()
@@ -1128,7 +1134,8 @@ def consume_email_verification(token_hash: str):
             with conn.cursor() as cur:
                 cur.execute("""
                     UPDATE email_verifications SET used_at = now()
-                     WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+                     WHERE token_hash = %s AND purpose = 'verify'
+                       AND used_at IS NULL AND expires_at > now()
                     RETURNING lawyer_id, email
                 """, (token_hash,))
                 row = cur.fetchone()
@@ -1139,6 +1146,58 @@ def consume_email_verification(token_hash: str):
                      WHERE id = %s AND email = %s
                 """, (row["lawyer_id"], row["email"]))
                 return row["lawyer_id"] if cur.rowcount else None
+    finally:
+        conn.close()
+
+
+def apply_email_change(token_hash: str):
+    """Switch an account to the new address a 'change' link was sent to.
+
+    One transaction: the link is used up, the account's email becomes the new address
+    (already proven, since the link was mailed there), the session version goes up so
+    other devices are signed out, and links still pending for the old address (password
+    reset, verification) are cancelled. Returns {lawyer_id, name, old_email, new_email,
+    session_version}; None if the link is used, expired or unknown; {"taken": True} if
+    someone else registered that address in the meantime."""
+    conn = get_conn()
+    try:
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        UPDATE email_verifications SET used_at = now()
+                         WHERE token_hash = %s AND purpose = 'change'
+                           AND used_at IS NULL AND expires_at > now()
+                        RETURNING lawyer_id, email
+                    """, (token_hash,))
+                    link = cur.fetchone()
+                    if not link:
+                        return None
+                    cur.execute("SELECT name, email FROM lawyers WHERE id = %s FOR UPDATE",
+                                (link["lawyer_id"],))
+                    before = cur.fetchone()
+                    if not before:
+                        return None
+                    cur.execute("""
+                        UPDATE lawyers
+                           SET email = %s, email_verified_at = now(),
+                               session_version = session_version + 1
+                         WHERE id = %s RETURNING session_version
+                    """, (link["email"], link["lawyer_id"]))
+                    version = cur.fetchone()["session_version"]
+                    cur.execute("""
+                        UPDATE password_resets SET used_at = now()
+                         WHERE lawyer_id = %s AND used_at IS NULL
+                    """, (link["lawyer_id"],))
+                    cur.execute("""
+                        UPDATE email_verifications SET used_at = now()
+                         WHERE lawyer_id = %s AND used_at IS NULL
+                    """, (link["lawyer_id"],))
+                    return {"lawyer_id": link["lawyer_id"], "name": before["name"],
+                            "old_email": before["email"], "new_email": link["email"],
+                            "session_version": version}
+        except psycopg2.errors.UniqueViolation:
+            return {"taken": True}
     finally:
         conn.close()
 

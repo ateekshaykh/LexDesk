@@ -190,6 +190,104 @@ def build_password_changed_email(name, forgot_link, when_text):
     return subject, _wrap(subject, "Password changed", body, footer), plain
 
 
+def build_email_change_confirm_email(name, new_email, link, valid_hours):
+    """(subject, html, plain) sent to the NEW address: confirm you own it."""
+    name = _text(name, 100) or "there"
+    new_email = _text(new_email, 254)
+    subject = "Confirm your new email for LexDesk"
+    plain = (
+        f"Hello {name},\n\n"
+        f"You asked to use {new_email} as the email address for your LexDesk account. "
+        "Open this link to confirm it:\n\n"
+        f"{link}\n\n"
+        f"The link works once and expires in {valid_hours} hours. Until you open it, "
+        "your account keeps its current email address. After you confirm, you sign in "
+        "with the new address and your other devices are signed out.\n\n"
+        "If you didn't ask for this, ignore this email and nothing will change.\n\n"
+        "(Sent by LexDesk. Replies to this message are not read.)"
+    )
+    button = (
+        f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 22px 0;">'
+        f'<tr><td style="background:{_NAVY};border-radius:8px;">'
+        f'<a href="{_esc(link)}" style="display:inline-block;padding:13px 26px;'
+        f"font-family:{_SANS};font-size:15px;font-weight:600;color:#ffffff;"
+        f'text-decoration:none;">Confirm new email</a></td></tr></table>'
+    )
+    body = (
+        _p(f"Hello {_esc(name)},")
+        + _p(f"You asked to use <strong style=\"color:{_INK};\">{_esc(new_email)}</strong> "
+             "as the email address for your LexDesk account.", bottom=8)
+        + button
+        + _p(f"The link works once and expires in <strong style=\"color:{_INK};\">"
+             f"{int(valid_hours)} hours</strong>. Until you open it, your account keeps its "
+             "current address. After you confirm, you sign in with the new address and your "
+             "other devices are signed out.", bottom=18)
+        + _p("If the button doesn't work, copy this address into your browser:", bottom=6)
+        + f'<p style="font-family:{_SANS};font-size:12px;color:{_MUTED};margin:0 0 22px 0;'
+          f'word-break:break-all;line-height:1.6;">{_esc(link)}</p>'
+        + _p("If you didn't ask for this, ignore this email and nothing will change.", bottom=0)
+    )
+    footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
+    return subject, _wrap(subject, "Confirm your new email", body, footer), plain
+
+
+def build_email_change_requested_notice(name, new_email, forgot_link):
+    """(subject, html, plain) sent to the CURRENT address when a change is requested."""
+    name = _text(name, 100) or "there"
+    new_email = _text(new_email, 254)
+    subject = "A change of email was requested for your LexDesk account"
+    plain = (
+        f"Hello {name},\n\n"
+        f"Someone signed in to your LexDesk account and asked to change its email address to "
+        f"{new_email}. Nothing has changed yet: it only happens if the link we sent to that "
+        "address is opened.\n\n"
+        "If this was you, there is nothing more to do here.\n\n"
+        "If it wasn't you, your password may be known to someone else. Reset it now:\n"
+        f"{forgot_link}\n\n"
+        "(Sent by LexDesk. Replies to this message are not read.)"
+    )
+    body = (
+        _p(f"Hello {_esc(name)},")
+        + _p("Someone signed in to your LexDesk account and asked to change its email address to "
+             f"<strong style=\"color:{_INK};\">{_esc(new_email)}</strong>. Nothing has changed "
+             "yet: it only happens if the link we sent to that address is opened.")
+        + _p("If this was you, there is nothing more to do here.")
+        + _p("If it <strong>wasn't</strong> you, your password may be known to someone else. "
+             f'<a href="{_esc(forgot_link)}" style="color:{_NAVY};font-weight:600;">'
+             "Reset it now</a>.", bottom=0)
+    )
+    footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
+    return subject, _wrap(subject, "Email change requested", body, footer), plain
+
+
+def build_email_changed_notice(name, new_email, when_text, forgot_link):
+    """(subject, html, plain) sent to the OLD address once the change has happened."""
+    name = _text(name, 100) or "there"
+    new_email = _text(new_email, 254)
+    when_text = _text(when_text, 60)
+    subject = "Your LexDesk email address was changed"
+    plain = (
+        f"Hello {name},\n\n"
+        f"The email address for your LexDesk account was changed to {new_email} on {when_text}. "
+        "You were signed out of your other devices, and you now sign in with the new address.\n\n"
+        "If this was you, there is nothing more to do.\n\n"
+        "If it wasn't you, contact the person who runs LexDesk right away.\n\n"
+        "(Sent by LexDesk. Replies to this message are not read.)"
+    )
+    body = (
+        _p(f"Hello {_esc(name)},")
+        + _p("The email address for your LexDesk account was changed to "
+             f"<strong style=\"color:{_INK};\">{_esc(new_email)}</strong> on "
+             f"<strong style=\"color:{_INK};\">{_esc(when_text)}</strong>. You were signed out "
+             "of your other devices, and you now sign in with the new address.")
+        + _p("If this was you, there is nothing more to do.")
+        + _p("If it <strong>wasn't</strong> you, contact the person who runs LexDesk right away.",
+             bottom=0)
+    )
+    footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
+    return subject, _wrap(subject, "Email address changed", body, footer), plain
+
+
 def send_account_email(lawyer, subject, html_body, plain_body):
     """Send one of the emails above to the lawyer. Returns send_email's result
     ({"success": bool, ...}); never raises for a failed delivery."""
