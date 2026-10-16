@@ -1,0 +1,47 @@
+# Dependabot opens a pull request when a dependency or a GitHub Action has a newer
+# release. Every pull request runs the Tests workflow (including the database tests),
+# so you can see whether an update breaks anything before you merge it.
+#
+# Versions in requirements.txt are pinned exactly on purpose (see the note at its
+# top), so nothing changes unless you merge one of these pull requests.
+#
+# After the first run, check repo -> Insights -> Dependency graph -> Dependabot that
+# both requirements.txt and requirements-dev.txt are listed. If the dev file is
+# missing, pytest will not get update pull requests; the runtime dependencies,
+# which matter most, are always covered.
+
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "deps"
+    groups:
+      # Routine updates arrive as one pull request a week; a major version bump
+      # (which can break things) always gets a pull request of its own.
+      python-routine-updates:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "ci"

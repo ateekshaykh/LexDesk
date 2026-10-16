@@ -1,0 +1,46 @@
+# Checks the pinned dependencies against the public vulnerability databases (PyPI
+# advisories / OSV) with pip-audit. It runs weekly, whenever the requirements change,
+# and on demand. It is separate from the Tests workflow on purpose: a vulnerability
+# published tomorrow for a package you already use should alert you, not suddenly
+# block every unrelated pull request.
+#
+# A failed run (GitHub emails you) means: open the log, see which package and which
+# fixed version, bump the pin in requirements.txt, run the tests, deploy.
+
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "23 3 * * 1"        # Mondays, 03:23 UTC
+  push:
+    paths:
+      - requirements.txt
+      - requirements-dev.txt
+      - .github/workflows/audit.yml
+  pull_request:
+    paths:
+      - requirements.txt
+      - requirements-dev.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install pip-audit
+        run: pip install pip-audit==2.10.1
+
+      # Every version in both files is pinned exactly, so the audit reads them as they
+      # are (no installing, no resolving) and fails on any known vulnerability.
+      - name: Audit pinned dependencies
+        run: pip-audit -r requirements.txt -r requirements-dev.txt --no-deps --disable-pip

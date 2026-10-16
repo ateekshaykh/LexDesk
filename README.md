@@ -292,6 +292,24 @@ if you want a failing run to block merging.
 
 ---
 
+## 📦 Dependency updates and audit
+
+Every version in `requirements.txt` is pinned exactly, so nothing changes under you. Two automatic checks keep the
+pins from going stale or unsafe:
+
+- **Dependabot** (`.github/dependabot.yml`) opens a pull request every Monday for newer releases of the Python
+  packages and of the GitHub Actions the workflows use. Routine (minor and patch) updates come together in one pull
+  request; a major version always gets its own. Each one runs the full test suite, so a green check means it is safe
+  to merge, and merging it is what changes the pin.
+- **Dependency audit** (`.github/workflows/audit.yml`) runs `pip-audit` weekly and whenever the requirements change,
+  and fails if a pinned version has a known vulnerability. GitHub emails you when a run fails. Open the log, see the
+  fixed version, bump the pin, run the tests, deploy.
+
+To audit by hand: `pip install pip-audit` then
+`pip-audit -r requirements.txt -r requirements-dev.txt --no-deps --disable-pip`.
+
+---
+
 ## 🛡️ Security notes
 
 - Passwords are stored as salted hashes. Every form carries a CSRF token. Sign-in, sign-up, password reset and
