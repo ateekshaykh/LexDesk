@@ -986,10 +986,16 @@ def export_cases_csv():
 
 @app.route("/export/cause-list")
 def export_cause_list():
-    """A print-friendly list of hearings, grouped by date. Use Print → Save as PDF."""
+    """A print-friendly list of hearings, grouped by date. Use Print → Save as PDF.
+    Closed cases have no hearing to attend, so they are left out unless the lawyer
+    filtered the dashboard to Closed on purpose."""
     if login_required(): return redirect(url_for("login"))
     lawyer = get_current_lawyer()
+    filters = _case_view_args()
     cases  = [c for c in _filtered_cases_for_export() if c.get("hearing_date")]
+    closed_left_out = filters["status"] != "Closed"
+    if closed_left_out:
+        cases = [c for c in cases if c["status"] != "Closed"]
     only_upcoming = request.args.get("upcoming") == "1"
     today_str = local_now().strftime("%Y-%m-%d")
     if only_upcoming:
@@ -1002,8 +1008,8 @@ def export_cause_list():
         groups.setdefault(c["hearing_date"], []).append(c)
     resp = make_response(render_template(
         "cause_list.html", lawyer=lawyer, groups=groups, count=len(cases),
-        today_str=today_str, only_upcoming=only_upcoming,
-        filters=_case_view_args(), link_args=link_args,
+        today_str=today_str, only_upcoming=only_upcoming, closed_left_out=closed_left_out,
+        filters=filters, link_args=link_args,
         upcoming_args={**link_args, "upcoming": "1"}))
     resp.headers["Cache-Control"] = "no-store"
     return resp

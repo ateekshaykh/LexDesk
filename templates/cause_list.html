@@ -40,7 +40,7 @@
 
   <h1>Cause list{% if lawyer %} — {{ lawyer.name }}{% endif %}</h1>
   <div class="meta">
-    {{ count }} hearing{{ '' if count == 1 else 's' }}{% if only_upcoming %} from {{ today_str }} onwards{% endif %}
+    {{ count }} hearing{{ '' if count == 1 else 's' }}{% if only_upcoming %} from {{ today_str }} onwards{% endif %}{% if closed_left_out %} · closed cases not listed{% endif %}
     {% if filters.status %} · Status: {{ filters.status }}{% endif %}
     {% if filters.court %} · Court: {{ filters.court }}{% endif %}
     {% if filters.q %} · Search: “{{ filters.q }}”{% endif %}

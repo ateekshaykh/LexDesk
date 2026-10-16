@@ -360,3 +360,30 @@ def test_csv_content_type_names_the_charset_once(client, env):
     header = client.get("/export/cases.csv").headers["Content-Type"]
     assert header.lower().count("charset") == 1 and header.startswith("text/csv")
 
+
+# ── the cause list leaves out closed cases ────────────────────────────────────
+
+def test_cause_list_leaves_out_closed_cases_but_keeps_the_others(client, env):
+    env.cases = [make_case(1, status="Active", title="Active one"),
+                 make_case(2, status="Closed", title="Closed one"),
+                 make_case(3, status="Adjourned", title="Adjourned one"),
+                 make_case(4, status="Pending", title="Pending one")]
+    html = client.get("/export/cause-list").data.decode()
+    assert "Active one" in html and "Adjourned one" in html and "Pending one" in html
+    assert "Closed one" not in html
+    assert "closed cases not listed" in html
+
+
+def test_cause_list_includes_closed_cases_when_the_dashboard_was_filtered_to_them(client, env):
+    env.cases = [make_case(1, status="Active", title="Active one"),
+                 make_case(2, status="Closed", title="Closed one")]
+    html = client.get("/export/cause-list?status=Closed").data.decode()
+    assert "Closed one" in html and "Active one" not in html
+    assert "closed cases not listed" not in html
+
+
+def test_cause_list_count_matches_what_is_listed(client, env):
+    env.cases = [make_case(1, status="Closed"), make_case(2, status="Active")]
+    html = client.get("/export/cause-list").data.decode()
+    assert "1 hearing" in html and "2 hearings" not in html
+
