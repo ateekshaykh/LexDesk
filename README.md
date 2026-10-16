@@ -309,3 +309,17 @@ if you want a failing run to block merging.
 Each lawyer can download everything they have stored from **Profile → Download my data** (a ZIP with their
 profile, cases, history, reminder log and documents). For the whole database, use your database provider's
 backups (Neon keeps a short history on the free plan).
+
+### Practise a restore before you need one
+A backup you have never restored is a hope, not a backup. Once, with nothing at stake:
+
+1. In the Neon console, restore your project to an earlier point in time **as a new branch** (Neon's restore
+   options and how far back you can go depend on your plan; check its current docs). This leaves your live data alone.
+2. Copy that branch's connection string and run the app locally against it (`DATABASE_URL=… python app.py`), or
+   open it in Neon's SQL editor.
+3. Check that lawyers, cases, documents and case history are all there and that you can sign in.
+4. Delete the branch.
+
+Note that LexDesk has no "import" for the ZIP from **Profile → Download my data**; that file is a readable copy
+for the lawyer, not a restore format. Restoring the database is done through Neon.
+

@@ -979,7 +979,7 @@ def export_cases_csv():
     # BOM so Excel reads Hindi / other non-English names correctly
     data = "\ufeff" + buf.getvalue()
     fname = f"lexdesk-cases-{local_now().strftime('%Y-%m-%d')}.csv"
-    return Response(data, mimetype="text/csv; charset=utf-8",
+    return Response(data, mimetype="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{fname}"',
                              "Cache-Control": "no-store"})
 

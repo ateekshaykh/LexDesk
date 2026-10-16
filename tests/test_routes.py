@@ -354,3 +354,9 @@ def test_case_page_calls_the_reminder_an_email_not_an_sms(client, env):
     html = client.get("/cases/c1").data.decode()
     assert "Reminder email" in html and "SMS" not in html
 
+
+def test_csv_content_type_names_the_charset_once(client, env):
+    env.cases = [make_case(1)]
+    header = client.get("/export/cases.csv").headers["Content-Type"]
+    assert header.lower().count("charset") == 1 and header.startswith("text/csv")
+
