@@ -1,4 +1,5 @@
 import os
+import re
 import logging
 import hmac
 import hashlib
@@ -54,11 +55,12 @@ from database import (
     # reminders
     load_reminders, append_reminder_log,
     load_config, save_config,
+    load_lawyer_brevo, save_lawyer_brevo, clear_lawyer_brevo,
     hash_plaintext_passwords,
 )
 from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
-                      DAILY_EMAIL_LIMIT)
+                      DAILY_EMAIL_LIMIT, own_brevo_cfg, send_email, _text)
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email,
                             build_email_change_confirm_email,
@@ -1331,7 +1333,7 @@ def delete_doc(doc_id):
 def reminders_dashboard():
     if login_required(): return redirect(url_for("login"))
     lid       = session["lawyer_id"]
-    cfg       = load_config(lid)     # this lawyer's own reminder settings
+    cfg       = own_brevo_cfg(lid, load_config(lid))   # this lawyer's own settings and Brevo account
     reminders = load_reminders(lid)      # only this lawyer's own log entries
     cases     = load_cases_for_lawyer(lid)
 
@@ -1369,7 +1371,7 @@ def reminders_run_now():
     # Only the signed-in lawyer's own cases are checked and emailed.
     result = run_reminders(session["lawyer_id"], dry_run=dry)
     mode   = "Dry run" if dry else "Live run"
-    if result.get("unverified"):
+    if result.get("unverified") or result.get("no_brevo"):
         flash(result["reason"], "error")
         return redirect(url_for("reminders_dashboard"))
     flash(f"{mode} complete — Sent: {result['sent']}, "
@@ -1395,9 +1397,57 @@ def reminders_config_save():
     cfg["reminder_hours_before"] = first
     cfg["second_reminder_hours"] = second
     cfg["reminders_enabled"]     = request.form.get("reminders_enabled") == "1"
-    # Brevo credentials are set via environment variables — not saved via the form
-    save_config(lid, cfg)
+    save_config(lid, cfg)       # timing and on/off only; Brevo has its own form below
     flash("Reminder configuration saved.", "success")
+    return redirect(url_for("reminders_dashboard"))
+
+
+@app.route("/reminders/brevo", methods=["POST"])
+@limiter.limit("20 per hour")
+def reminders_brevo_save():
+    """Save (or remove) the signed-in lawyer's own Brevo account."""
+    if login_required(): return redirect(url_for("login"))
+    lid = session["lawyer_id"]
+    if request.form.get("action") == "remove":
+        clear_lawyer_brevo(lid)
+        flash("Your Brevo account was removed. Reminders will not be sent until you add one.",
+              "success")
+        return redirect(url_for("reminders_dashboard"))
+
+    api_key = request.form.get("brevo_api_key", "").strip()
+    sender  = request.form.get("brevo_sender_email", "").strip()
+    name    = _text(request.form.get("brevo_sender_name", ""), 80) or "LexDesk Reminders"
+    saved   = load_lawyer_brevo(lid)
+    if not is_valid_email(sender):
+        flash("Enter one valid sender email address, like name@yourfirm.com.", "error")
+    elif not api_key and not saved["api_key"]:
+        flash("Enter your Brevo API key.", "error")
+    elif len(api_key) > 300 or re.search(r"\s", api_key):
+        flash("That doesn't look like a Brevo API key.", "error")
+    else:
+        # A blank key box keeps the key already saved.
+        save_lawyer_brevo(lid, api_key or None, sender, name)
+        flash("Brevo account saved. Use “Send test email” to check it works.", "success")
+    return redirect(url_for("reminders_dashboard"))
+
+
+@app.route("/reminders/brevo/test", methods=["POST"])
+@limiter.limit("10 per hour")
+def reminders_brevo_test():
+    """Send a test email, from the lawyer's own Brevo account, to themself."""
+    if login_required(): return redirect(url_for("login"))
+    lid    = session["lawyer_id"]
+    lawyer = get_current_lawyer()
+    cfg    = own_brevo_cfg(lid, load_config(lid))
+    subject = "LexDesk test email"
+    plain   = ("This is a test from LexDesk. If you can read this, your Brevo account is set "
+               "up correctly and hearing reminders will be sent from this address.")
+    result = send_email(lawyer["email"], lawyer["name"], subject,
+                        "<p>" + plain + "</p>", plain, cfg)
+    if result.get("success"):
+        flash(f"Test email sent to {lawyer['email']}. Check your inbox.", "success")
+    else:
+        flash("The test email could not be sent: " + result.get("error", "unknown error"), "error")
     return redirect(url_for("reminders_dashboard"))
 
 

@@ -88,7 +88,7 @@
 <ul>
   <li><strong>Render</strong>: hosts the application.</li>
   <li><strong>Neon</strong>: the database where all the information above, including uploaded files, is stored.</li>
-  <li><strong>Brevo</strong>: delivers the emails described under “Emails we send”.</li>
+  <li><strong>Brevo</strong>: delivers the emails described under “Emails we send”. Account emails (verification, password reset) go through our Brevo account. Hearing reminders go through <em>your own</em> Brevo account: the API key you add is stored encrypted and used only to send your reminders.</li>
   {% if error_monitoring %}<li><strong>Sentry</strong>: receives a report when the app hits an error, so we can fix it. Reports leave out names, emails, form contents and cookies.</li>{% endif %}
   <li><strong>GitHub</strong>: holds our code and runs a scheduled timer that wakes the app each hour. It does not receive personal data.</li>
   <li><strong>Google Fonts and Cloudflare (cdnjs)</strong>: your browser loads fonts and icons directly from them, so they can see your IP address and browser details when a page loads.</li>

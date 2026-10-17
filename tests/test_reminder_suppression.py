@@ -41,6 +41,8 @@ def svc(monkeypatch):
         "reminder_hours_before": 24, "second_reminder_hours": 2, "reminders_enabled": True,
         "last_run": None, "brevo_api_key": "k", "brevo_sender_email": "s@example.com",
         "brevo_sender_name": "n"})
+    monkeypatch.setattr(reminder, "load_lawyer_brevo", lambda lid: {
+        "api_key": "k", "sender_email": "s@example.com", "sender_name": "n"})
     monkeypatch.setattr(reminder, "save_config", lambda lid, cfg: None)
     monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
         "id": lid, "name": "Adv. Test", "email_verified_at": "x", "phone": "1"})
@@ -133,3 +135,28 @@ def test_a_soft_bounce_does_not_hold_back_the_second_reminder(svc):
     svc.problems = _problem("soft_bounce")
     svc.run(_case(svc, hours=1))
     assert svc.set_second == ["c1"]
+
+
+def test_a_lawyer_without_brevo_sends_nothing_and_never_uses_the_platform_key(monkeypatch):
+    """No fallback to the platform's BREVO_* credentials: no own account, no send."""
+    monkeypatch.setenv("BREVO_API_KEY", "platform-key")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "platform@example.com")
+    monkeypatch.setattr(reminder, "load_lawyer_brevo",
+                        lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""})
+    monkeypatch.setattr(reminder, "load_config", lambda lid: {
+        "reminder_hours_before": 24, "second_reminder_hours": 2, "reminders_enabled": True,
+        "last_run": None, "brevo_api_key": "platform-key",
+        "brevo_sender_email": "platform@example.com", "brevo_sender_name": "x"})
+    monkeypatch.setattr(reminder, "find_lawyer_by_id",
+                        lambda lid: {"id": lid, "name": "A", "email_verified_at": "x"})
+    svc = reminder.HearingReminderService("L")
+    assert svc.cfg["brevo_api_key"] == "" and svc.cfg["brevo_sender_email"] == ""
+    result = svc.run()
+    assert result.get("no_brevo") and result["sent"] == 0 and result["failed"] == 0
+
+
+def test_saved_brevo_keys_are_encrypted_and_round_trip():
+    import secrets_box
+    token = secrets_box.encrypt("xkeysib-abc123")
+    assert "xkeysib" not in token and secrets_box.decrypt(token) == "xkeysib-abc123"
+    assert secrets_box.decrypt("garbage") == "" and secrets_box.decrypt("") == ""

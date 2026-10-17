@@ -78,6 +78,8 @@ def world(monkeypatch):
         "reminder_hours_before": 24, "second_reminder_hours": 2, "reminders_enabled": True,
         "last_run": None, "brevo_api_key": "k", "brevo_sender_email": "s@example.com",
         "brevo_sender_name": "n"})
+    monkeypatch.setattr(reminder, "load_lawyer_brevo", lambda lid: {
+        "api_key": "k", "sender_email": "s@example.com", "sender_name": "n"})
     monkeypatch.setattr(reminder, "save_config", lambda lid, cfg: None)
     monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
         "id": lid, "name": "Adv. Test", "email_verified_at": "x", "phone": "1"})

@@ -14,6 +14,7 @@ gunicorn==26.2.0
 python-dotenv==1.2.4
 tzdata==2026.5
 sentry-sdk==2.72.0              # error alerts; only active when SENTRY_DSN is set
+cryptography==42.0.5            # encrypts each lawyer's own Brevo API key at rest
 
 # ── Pulled in by the above (pinned too, for a fully repeatable build) ────────
 blinker==1.9.0

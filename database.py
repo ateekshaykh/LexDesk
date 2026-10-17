@@ -1427,6 +1427,59 @@ def save_config(lawyer_id: str, cfg: dict):
     finally:
         conn.close()
 
+# ── A lawyer's own Brevo account ─────────────────────────────────────────────
+# Reminders go out through each lawyer's own Brevo account and sender address.
+# The API key is stored encrypted; the platform's own Brevo credentials (from
+# the environment) are never used for reminders.
+
+_BREVO_KEYS = ("brevo_api_key_enc", "brevo_sender_email", "brevo_sender_name")
+
+
+def load_lawyer_brevo(lawyer_id: str) -> dict:
+    """{"api_key", "sender_email", "sender_name"} for this lawyer; blank if not set up."""
+    from secrets_box import decrypt
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT key, value FROM lawyer_config WHERE lawyer_id = %s AND key = ANY(%s)",
+                        (lawyer_id, list(_BREVO_KEYS)))
+            own = {row["key"]: row["value"] for row in cur.fetchall()}
+    finally:
+        conn.close()
+    return {"api_key":      decrypt(own.get("brevo_api_key_enc", "")),
+            "sender_email": own.get("brevo_sender_email", ""),
+            "sender_name":  own.get("brevo_sender_name", "")}
+
+
+def save_lawyer_brevo(lawyer_id: str, api_key, sender_email: str, sender_name: str):
+    """Save the lawyer's Brevo settings. api_key=None keeps the key already saved."""
+    from secrets_box import encrypt
+    values = {"brevo_sender_email": sender_email, "brevo_sender_name": sender_name}
+    if api_key is not None:
+        values["brevo_api_key_enc"] = encrypt(api_key)
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                for key, value in values.items():
+                    cur.execute("""
+                        INSERT INTO lawyer_config (lawyer_id, key, value) VALUES (%s, %s, %s)
+                        ON CONFLICT (lawyer_id, key) DO UPDATE SET value = EXCLUDED.value
+                    """, (lawyer_id, key, value))
+    finally:
+        conn.close()
+
+
+def clear_lawyer_brevo(lawyer_id: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM lawyer_config WHERE lawyer_id = %s AND key = ANY(%s)",
+                            (lawyer_id, list(_BREVO_KEYS)))
+    finally:
+        conn.close()
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  CASE HISTORY
 # ══════════════════════════════════════════════════════════════════════════════

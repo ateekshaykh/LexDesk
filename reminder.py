@@ -9,11 +9,10 @@ Scheduled reminder service that:
   4. Logs every action to the reminder_log table in PostgreSQL
   5. Marks cases so duplicate emails are never sent
 
-Brevo credentials are read ONLY from environment variables:
-  BREVO_API_KEY      — set in Render dashboard → Environment
-  BREVO_SENDER_EMAIL — set in Render dashboard → Environment
-  BREVO_SENDER_NAME  — set in Render dashboard → Environment
-                       (defaults to "LexDesk Reminders")
+Reminders are sent through EACH LAWYER'S OWN Brevo account (API key, sender
+email and name saved on the Reminders page; the key is stored encrypted).
+The platform's BREVO_* environment variables are used only for account emails
+(verification, password reset) and are never used for reminders.
 
 Brevo API reference : https://developers.brevo.com/reference/sendtransacemail
 Get your API key at : https://app.brevo.com → Settings → API Keys
@@ -50,6 +49,7 @@ from database import (
     SUPPRESS_EMAIL_EVENTS,
     load_config,
     save_config,
+    load_lawyer_brevo,
 )
 
 # ── Brevo API endpoint ─────────────────────────────────────────────────────────
@@ -384,12 +384,12 @@ def translate_brevo_error(status_code, response_data):
             "are valid addresses."
         ),
         "missing_parameter": (
-            "A required field is missing. Ensure BREVO_SENDER_EMAIL is "
-            "set in Render → Environment."
+            "A required field is missing. Check the sender email on the "
+            "Reminders page."
         ),
         "unauthorized": (
-            "API key invalid or missing. Check BREVO_API_KEY in "
-            "Render → Environment."
+            "API key invalid or missing. Check the Brevo API key on the "
+            "Reminders page."
         ),
         "not_enough_credits": (
             "Brevo daily limit reached (300/day on free plan). "
@@ -409,7 +409,7 @@ def translate_brevo_error(status_code, response_data):
         return f"[Brevo {status_code}] {ERROR_MAP[code]}"
 
     if status_code == 401:
-        return "[Brevo 401] Invalid API key — check BREVO_API_KEY env var."
+        return "[Brevo 401] Invalid API key — check your Brevo API key on the Reminders page."
     if status_code == 403:
         return "[Brevo 403] Permission denied — check API key permissions."
     if status_code == 429:
@@ -421,10 +421,25 @@ def translate_brevo_error(status_code, response_data):
 #  BREVO EMAIL SENDER
 # ══════════════════════════════════════════════════════════════════════════════
 
+NO_BREVO_KEY_MESSAGE = ("Brevo is not set up. Add your Brevo API key and verified "
+                        "sender email on the Reminders page.")
+
+
+def own_brevo_cfg(lawyer_id, cfg):
+    """`cfg` with the Brevo fields replaced by this lawyer's own account. The
+    platform's credentials are dropped, never used as a fallback, so a lawyer
+    who has not set Brevo up cannot send through ours."""
+    own = load_lawyer_brevo(lawyer_id)
+    return dict(cfg,
+                brevo_api_key=own["api_key"],
+                brevo_sender_email=own["sender_email"],
+                brevo_sender_name=own["sender_name"] or "LexDesk Reminders")
+
+
 def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
     """
     Send a transactional email via Brevo API v3.
-    Credentials are read from cfg, which loads them from env vars.
+    Credentials come from cfg (a lawyer's own, or the platform's for account emails).
     Returns: {"success": bool, "message_id": str, "error": str, "raw": dict}
     """
     api_key      = cfg.get("brevo_api_key",      "").strip()
@@ -434,16 +449,14 @@ def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
     if not api_key:
         return {
             "success": False,
-            "error":   "BREVO_API_KEY environment variable is not set. "
-                       "Add it in Render → Environment.",
+            "error":   NO_BREVO_KEY_MESSAGE,
             "raw":     {},
             "not_sent": True
         }
     if not sender_email:
         return {
             "success": False,
-            "error":   "BREVO_SENDER_EMAIL environment variable is not set. "
-                       "Add it in Render → Environment.",
+            "error":   NO_BREVO_KEY_MESSAGE,
             "raw":     {},
             "not_sent": True
         }
@@ -530,7 +543,7 @@ class HearingReminderService:
         if not lawyer_id:
             raise ValueError("lawyer_id is required: reminders always run for one lawyer")
         self.lawyer_id = lawyer_id
-        self.cfg       = load_config(lawyer_id)
+        self.cfg       = own_brevo_cfg(lawyer_id, load_config(lawyer_id))
         self.dry_run   = dry_run
         self.results   = []
         self._sent_today = None     # looked up the first time we are about to send
@@ -649,6 +662,13 @@ class HearingReminderService:
         if not self.dry_run and not self._lawyer().get("email_verified_at"):
             return {"sent": 0, "skipped": 0, "failed": 0, "unverified": True,
                     "reason": "Verify your email address to turn on reminders."}
+
+        # Reminders go out through the lawyer's own Brevo account; without one
+        # there is nothing to send with (and nothing to report as a failure).
+        if (not self.dry_run and
+                not (self.cfg.get("brevo_api_key") and self.cfg.get("brevo_sender_email"))):
+            return {"sent": 0, "skipped": 0, "failed": 0, "no_brevo": True,
+                    "reason": NO_BREVO_KEY_MESSAGE}
 
         self.cfg["last_run"] = now.strftime("%Y-%m-%d %H:%M:%S")
         save_config(self.lawyer_id, self.cfg)
