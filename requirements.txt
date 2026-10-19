@@ -32,5 +32,5 @@ packaging==26.3
 tzlocal==5.4.4
 typing-extensions==4.16.0
 urllib3==2.8.0
-wrapt==2.5.0
+wrapt==2.5.1
 wtforms==3.2.2
