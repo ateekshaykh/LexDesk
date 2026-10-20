@@ -51,6 +51,7 @@ from database import (
     load_config,
     save_config,
     load_lawyer_brevo,
+    record_email_event,
 )
 
 # ── Brevo API endpoint ─────────────────────────────────────────────────────────
@@ -882,6 +883,46 @@ class HearingReminderService:
 
 
 # ── Entry point — called by Flask routes and APScheduler ─────────────────────
+# ── Delivery reports for lawyers who send through their own Brevo account ────
+# Our webhook only hears about emails sent through OUR Brevo account. For a
+# lawyer's own account we ask Brevo directly, using their key, for recent
+# bounces and blocks, and feed them into the same place the webhook does.
+BREVO_EVENTS_URL = "https://api.brevo.com/v3/smtp/statistics/events"
+_API_TO_EVENT = {            # Brevo's API names -> the names the webhook (and our tables) use
+    "hardBounces": "hard_bounce", "softBounces": "soft_bounce", "invalid": "invalid_email",
+    "blocked": "blocked", "spam": "spam", "error": "error", "delivered": "delivered",
+}
+EVENT_LOOKBACK_DAYS = 3      # longer than the gap between runs, so one missed run loses nothing
+
+
+def sync_own_brevo_events(lawyer_id, api_key):
+    """Pull this lawyer's recent delivery reports from their own Brevo account.
+    Best effort: it never raises, and repeats are harmless (each report is stored
+    once). Returns how many reports were read."""
+    found = []
+    try:
+        for api_name in _API_TO_EVENT:
+            resp = requests.get(BREVO_EVENTS_URL, timeout=15,
+                                headers={"api-key": api_key, "Accept": "application/json"},
+                                params={"event": api_name, "days": EVENT_LOOKBACK_DAYS,
+                                        "limit": 500, "sort": "asc"})
+            if resp.status_code != 200:
+                log.warning("Could not read delivery reports from a lawyer's Brevo account "
+                            "(HTTP %s)", resp.status_code, extra={"lawyer": lawyer_id})
+                return 0
+            for item in resp.json().get("events", []):
+                found.append((str(item.get("date", "")), _API_TO_EVENT[api_name], item))
+        # oldest first, so a later "delivered" correctly follows an earlier bounce
+        for date, event, item in sorted(found, key=lambda f: f[0]):
+            record_email_event(item.get("messageId"), event, str(item.get("email", "")),
+                               item.get("reason"), date[:40])
+    except Exception:
+        log.warning("Could not sync delivery reports for one lawyer",
+                    extra={"lawyer": lawyer_id}, exc_info=True)
+        return 0
+    return len(found)
+
+
 def run_reminders(lawyer_id, dry_run=False):
     """Run the reminder check for ONE lawyer's cases, with their own settings."""
     svc = HearingReminderService(lawyer_id, dry_run=dry_run)
@@ -902,6 +943,12 @@ def run_all_reminders():
         try:
             if not load_config(lid).get("reminders_enabled", True):
                 continue
+            try:
+                own = load_lawyer_brevo(lid)
+                if own["api_key"] and own["sender_email"]:
+                    sync_own_brevo_events(lid, own["api_key"])   # so a bounced address is known before sending
+            except Exception:                 # never let this block the reminders themselves
+                log.warning("Could not sync delivery reports", extra={"lawyer": lid}, exc_info=True)
             summary[lid] = run_reminders(lid, dry_run=False)
         except Exception:
             log.exception("Reminder run crashed for one lawyer", extra={"lawyer": lid})

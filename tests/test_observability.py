@@ -109,6 +109,8 @@ def test_one_lawyers_crash_is_logged_and_does_not_stop_the_rest(monkeypatch, cap
     monkeypatch.setattr(reminder, "load_lawyers", lambda: [
         {"id": "bad", "email_verified_at": "x"}, {"id": "good", "email_verified_at": "x"}])
     monkeypatch.setattr(reminder, "load_config", lambda lid: {"reminders_enabled": True})
+    monkeypatch.setattr(reminder, "load_lawyer_brevo",
+                        lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""})
 
     def run(lid, dry_run=False):
         if lid == "bad":

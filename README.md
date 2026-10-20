@@ -190,7 +190,7 @@ always-on instance is the straightforward fix.
 503, so every trigger fails until you resume it, and no reminders are sent in the meantime.
 
 ### Step 6 — Optional extras
-- **Bounce tracking:** set `BREVO_WEBHOOK_SECRET`, then in Brevo → *Transactional → Settings → Webhook* add
+- **Bounce tracking:** lawyers who use their own Brevo account need no webhook: each hourly run reads their recent bounces from Brevo with their key. For the shared sender: set `BREVO_WEBHOOK_SECRET`, then in Brevo → *Transactional → Settings → Webhook* add
   `https://YOUR-APP/webhooks/brevo`, tick *Hard bounce, Soft bounce, Blocked, Invalid email, Error, Spam,
   Delivered*, and send the same string as a Bearer token (or end the URL with `?secret=YOUR-STRING`).
 - **Error alerts:** see [Monitoring](#-monitoring).

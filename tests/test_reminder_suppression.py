@@ -190,3 +190,38 @@ def test_saved_brevo_keys_are_encrypted_and_round_trip():
     token = secrets_box.encrypt("xkeysib-abc123")
     assert "xkeysib" not in token and secrets_box.decrypt(token) == "xkeysib-abc123"
     assert secrets_box.decrypt("garbage") == "" and secrets_box.decrypt("") == ""
+
+
+def test_own_brevo_delivery_reports_are_pulled_in_date_order(monkeypatch):
+    calls, recorded = [], []
+
+    class Resp:
+        status_code = 200
+        def __init__(self, events): self._e = events
+        def json(self): return {"events": self._e}
+
+    data = {"softBounces": [{"date": "2026-10-20T10:00:00Z", "email": "c@x.com",
+                             "messageId": "<m1@b>", "reason": "full"}],
+            "delivered":   [{"date": "2026-10-20T11:00:00Z", "email": "c@x.com", "messageId": "<m1@b>"}]}
+
+    def get(url, headers=None, params=None, timeout=None):
+        calls.append(params["event"])
+        assert headers["api-key"] == "own-key"
+        return Resp(data.get(params["event"], []))
+
+    monkeypatch.setattr(reminder.requests, "get", get)
+    monkeypatch.setattr(reminder, "record_email_event",
+                        lambda *a: recorded.append((a[1], a[0])))
+    assert reminder.sync_own_brevo_events("L", "own-key") == 2
+    assert recorded == [("soft_bounce", "<m1@b>"), ("delivered", "<m1@b>")]
+    assert set(calls) == set(reminder._API_TO_EVENT)
+
+
+def test_a_failed_brevo_lookup_is_quiet_and_records_nothing(monkeypatch):
+    class Resp:
+        status_code = 401
+    monkeypatch.setattr(reminder.requests, "get", lambda *a, **k: Resp())
+    monkeypatch.setattr(reminder, "record_email_event", lambda *a: (_ for _ in ()).throw(AssertionError))
+    assert reminder.sync_own_brevo_events("L", "bad") == 0
+    monkeypatch.setattr(reminder.requests, "get", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert reminder.sync_own_brevo_events("L", "bad") == 0
