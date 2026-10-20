@@ -112,7 +112,7 @@ python app.py
   PostgreSQL is running and the password in `DATABASE_URL` is right.
 - **You sign in but are bounced back to the login page on `http://localhost`** — some browsers (Safari) refuse
   `Secure` cookies on plain http. Add `SESSION_COOKIE_SECURE=0` to your `.env`. Never set it in production.
-- **No reminders arrive** — on the Reminders page check the lawyer's own Brevo key and verified sender, and use *Send test email*. Account emails use `BREVO_API_KEY` / `BREVO_SENDER_EMAIL`.
+- **No reminders arrive** — check `BREVO_API_KEY` and that `BREVO_SENDER_EMAIL` is a verified sender in Brevo (or, for a lawyer using their own Brevo, their key and sender on the Reminders page). *Send test email* shows exactly what reminders will use.
   Reminders also wait until the lawyer has verified their own email address.
 - **Logs are hard to read** — set `LOG_FORMAT=text` in `.env`.
 
@@ -208,8 +208,8 @@ always-on instance is the straightforward fix.
 ### Email (Brevo)
 | Variable | Default | What it is |
 |---|---|---|
-| `BREVO_API_KEY` | – | The platform's key, used only for account emails (verification, password reset). Hearing reminders use each lawyer's own Brevo key, added on the Reminders page, never this one |
-| `BREVO_SENDER_EMAIL` | – | A verified sender for account emails. Lawyers set their own sender for reminders |
+| `BREVO_API_KEY` | – | The platform's key: account emails (verification, password reset) and the shared reminder sender. A lawyer who adds their own Brevo key on the Reminders page sends reminders through that instead |
+| `BREVO_SENDER_EMAIL` | – | The verified shared sender (reminders show as "Adv. Name via LexDesk", reply-to is the lawyer) |
 | `CREDENTIALS_KEY` | derived from `SECRET_KEY` | Encrypts the lawyers' saved Brevo keys. Set it so rotating `SECRET_KEY` doesn't make them unreadable |
 | `BREVO_SENDER_NAME` | `LexDesk Reminders` | Display name on emails |
 | `MAX_EMAILS_PER_LAWYER_PER_DAY` | `50` | Most reminder emails one lawyer's clients can be sent in a day. Brevo's free plan allows 300 a day in total, so keep this times your number of lawyers under that |

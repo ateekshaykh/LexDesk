@@ -137,20 +137,50 @@ def test_a_soft_bounce_does_not_hold_back_the_second_reminder(svc):
     assert svc.set_second == ["c1"]
 
 
-def test_a_lawyer_without_brevo_sends_nothing_and_never_uses_the_platform_key(monkeypatch):
-    """No fallback to the platform's BREVO_* credentials: no own account, no send."""
-    monkeypatch.setenv("BREVO_API_KEY", "platform-key")
-    monkeypatch.setenv("BREVO_SENDER_EMAIL", "platform@example.com")
-    monkeypatch.setattr(reminder, "load_lawyer_brevo",
-                        lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""})
+def _cfg(monkeypatch, own):
+    monkeypatch.setattr(reminder, "load_lawyer_brevo", lambda lid: own)
     monkeypatch.setattr(reminder, "load_config", lambda lid: {
         "reminder_hours_before": 24, "second_reminder_hours": 2, "reminders_enabled": True,
         "last_run": None, "brevo_api_key": "platform-key",
-        "brevo_sender_email": "platform@example.com", "brevo_sender_name": "x"})
-    monkeypatch.setattr(reminder, "find_lawyer_by_id",
-                        lambda lid: {"id": lid, "name": "A", "email_verified_at": "x"})
-    svc = reminder.HearingReminderService("L")
-    assert svc.cfg["brevo_api_key"] == "" and svc.cfg["brevo_sender_email"] == ""
+        "brevo_sender_email": "platform@example.com", "brevo_sender_name": "LexDesk Reminders"})
+    monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
+        "id": lid, "name": "Adv. Rao", "email": "rao@example.com", "email_verified_at": "x"})
+    return reminder.HearingReminderService("L")
+
+
+def test_a_lawyer_without_their_own_brevo_uses_the_shared_sender_with_reply_to(monkeypatch):
+    svc = _cfg(monkeypatch, {"api_key": "", "sender_email": "", "sender_name": ""})
+    assert svc.cfg["brevo_api_key"] == "platform-key"
+    assert svc.cfg["brevo_sender_email"] == "platform@example.com"
+    assert svc.cfg["brevo_sender_name"] == "Adv. Rao via LexDesk"
+    assert svc.cfg["reply_to"] == {"email": "rao@example.com", "name": "Adv. Rao"}
+
+
+def test_a_lawyer_with_their_own_brevo_never_uses_the_platform_key(monkeypatch):
+    svc = _cfg(monkeypatch, {"api_key": "own-key", "sender_email": "me@firm.com", "sender_name": ""})
+    assert svc.cfg["brevo_api_key"] == "own-key"
+    assert svc.cfg["brevo_sender_email"] == "me@firm.com"
+    assert svc.cfg["brevo_sender_name"] == "Adv. Rao"
+    assert svc.cfg["reply_to"]["email"] == "rao@example.com"
+
+
+def test_reply_to_goes_in_the_brevo_payload(monkeypatch):
+    sent = {}
+
+    class Resp:
+        status_code = 201
+        def json(self): return {"messageId": "<m@x>"}
+
+    monkeypatch.setattr(reminder.requests, "post", lambda url, json=None, **k: sent.update(json) or Resp())
+    cfg = {"brevo_api_key": "k", "brevo_sender_email": "s@example.com", "brevo_sender_name": "n",
+           "reply_to": {"email": "rao@example.com", "name": "Adv. Rao"}}
+    assert reminder.send_email("c@example.com", "C", "s", "<p>h</p>", "t", cfg)["success"]
+    assert sent["replyTo"] == {"email": "rao@example.com", "name": "Adv. Rao"}
+
+
+def test_nothing_is_sent_when_no_sender_exists_at_all(monkeypatch):
+    svc = _cfg(monkeypatch, {"api_key": "", "sender_email": "", "sender_name": ""})
+    svc.cfg.update(brevo_api_key="", brevo_sender_email="")
     result = svc.run()
     assert result.get("no_brevo") and result["sent"] == 0 and result["failed"] == 0
 

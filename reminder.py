@@ -9,10 +9,11 @@ Scheduled reminder service that:
   4. Logs every action to the reminder_log table in PostgreSQL
   5. Marks cases so duplicate emails are never sent
 
-Reminders are sent through EACH LAWYER'S OWN Brevo account (API key, sender
-email and name saved on the Reminders page; the key is stored encrypted).
-The platform's BREVO_* environment variables are used only for account emails
-(verification, password reset) and are never used for reminders.
+Reminders are sent through the lawyer's OWN Brevo account if they added one
+on the Reminders page (API key stored encrypted, own sender address). Without
+one they go through the platform's shared Brevo sender (BREVO_* environment
+variables), shown as "<lawyer name> via LexDesk". Either way the lawyer's email
+is the reply-to address, so a client's reply reaches the lawyer.
 
 Brevo API reference : https://developers.brevo.com/reference/sendtransacemail
 Get your API key at : https://app.brevo.com → Settings → API Keys
@@ -421,19 +422,38 @@ def translate_brevo_error(status_code, response_data):
 #  BREVO EMAIL SENDER
 # ══════════════════════════════════════════════════════════════════════════════
 
-NO_BREVO_KEY_MESSAGE = ("Brevo is not set up. Add your Brevo API key and verified "
-                        "sender email on the Reminders page.")
+NO_BREVO_KEY_MESSAGE = ("No email sender is set up. Add your own Brevo account on the "
+                        "Reminders page, or ask the person who runs LexDesk to set up the "
+                        "shared sender.")
 
 
 def own_brevo_cfg(lawyer_id, cfg):
-    """`cfg` with the Brevo fields replaced by this lawyer's own account. The
-    platform's credentials are dropped, never used as a fallback, so a lawyer
-    who has not set Brevo up cannot send through ours."""
+    """`cfg` with the Brevo fields replaced by what this lawyer saved for their
+    own account (blank if none). Used for the settings form."""
     own = load_lawyer_brevo(lawyer_id)
     return dict(cfg,
                 brevo_api_key=own["api_key"],
                 brevo_sender_email=own["sender_email"],
-                brevo_sender_name=own["sender_name"] or "LexDesk Reminders")
+                brevo_sender_name=own["sender_name"])
+
+
+def reminder_brevo_cfg(lawyer_id, cfg, lawyer):
+    """`cfg` set up for sending this lawyer's reminders: their own Brevo account
+    if they added one, otherwise the platform's shared sender with the lawyer's
+    name as the display name. The lawyer's email is always the reply-to."""
+    own  = load_lawyer_brevo(lawyer_id)
+    name = _text((lawyer or {}).get("name"), 80)
+    out  = dict(cfg)
+    if own["api_key"] and own["sender_email"]:
+        out.update(brevo_api_key=own["api_key"], brevo_sender_email=own["sender_email"],
+                   brevo_sender_name=own["sender_name"] or name or "LexDesk Reminders",
+                   brevo_using_own=True)
+    else:
+        out.update(brevo_sender_name=f"{name} via LexDesk" if name else "LexDesk Reminders",
+                   brevo_using_own=False)
+    reply = (lawyer or {}).get("email", "")
+    out["reply_to"] = {"email": reply, "name": name} if is_valid_email(reply) else None
+    return out
 
 
 def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
@@ -476,6 +496,8 @@ def send_email(to_email, to_name, subject, html_body, plain_body, cfg):
         "htmlContent": html_body,
         "textContent": plain_body
     }
+    if cfg.get("reply_to"):
+        payload["replyTo"] = cfg["reply_to"]
     headers = {
         "api-key":      api_key,
         "Content-Type": "application/json",
@@ -543,12 +565,13 @@ class HearingReminderService:
         if not lawyer_id:
             raise ValueError("lawyer_id is required: reminders always run for one lawyer")
         self.lawyer_id = lawyer_id
-        self.cfg       = own_brevo_cfg(lawyer_id, load_config(lawyer_id))
+        self.cfg       = load_config(lawyer_id)
         self.dry_run   = dry_run
         self.results   = []
         self._sent_today = None     # looked up the first time we are about to send
         self._lawyer_row = None     # the sending lawyer, loaded when first needed
         self._problems = None       # cases whose client email has a failed delivery
+        self.cfg       = reminder_brevo_cfg(lawyer_id, self.cfg, self._lawyer())
 
     def _lawyer(self):
         """The sending lawyer's account (name, phone, ...), shown in the email."""
@@ -657,13 +680,13 @@ class HearingReminderService:
         self.results = []
         now = local_now()
 
-        # Reminders go out from our shared sender, so they only start once the
-        # lawyer has proved the email address is theirs. (Dry runs send nothing.)
+        # Reminders carry the lawyer's name and reply-to address, so they only
+        # start once the lawyer has proved the email address is theirs. (Dry runs send nothing.)
         if not self.dry_run and not self._lawyer().get("email_verified_at"):
             return {"sent": 0, "skipped": 0, "failed": 0, "unverified": True,
                     "reason": "Verify your email address to turn on reminders."}
 
-        # Reminders go out through the lawyer's own Brevo account; without one
+        # Neither the lawyer's own Brevo account nor a shared sender is set up:
         # there is nothing to send with (and nothing to report as a failure).
         if (not self.dry_run and
                 not (self.cfg.get("brevo_api_key") and self.cfg.get("brevo_sender_email"))):

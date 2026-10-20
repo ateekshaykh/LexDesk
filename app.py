@@ -60,7 +60,7 @@ from database import (
 )
 from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
-                      DAILY_EMAIL_LIMIT, own_brevo_cfg, send_email, _text)
+                      DAILY_EMAIL_LIMIT, own_brevo_cfg, reminder_brevo_cfg, send_email, _text)
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email,
                             build_email_change_confirm_email,
@@ -1357,6 +1357,7 @@ def reminders_dashboard():
     upcoming_pending.sort(key=lambda x: x.get("hearing_date",""))
 
     return render_template("reminders.html", cfg=cfg,
+                           shared_sender_name=f"{_text(session.get('lawyer'), 80)} via LexDesk",
                            total_sent=total_sent, total_failed=total_failed,
                            total_skipped=total_skipped, total_dry=total_dry,
                            upcoming_pending=upcoming_pending,
@@ -1410,8 +1411,8 @@ def reminders_brevo_save():
     lid = session["lawyer_id"]
     if request.form.get("action") == "remove":
         clear_lawyer_brevo(lid)
-        flash("Your Brevo account was removed. Reminders will not be sent until you add one.",
-              "success")
+        flash("Your Brevo account was removed. Reminders will go out through LexDesk's "
+              "shared sender instead.", "success")
         return redirect(url_for("reminders_dashboard"))
 
     api_key = request.form.get("brevo_api_key", "").strip()
@@ -1438,10 +1439,10 @@ def reminders_brevo_test():
     if login_required(): return redirect(url_for("login"))
     lid    = session["lawyer_id"]
     lawyer = get_current_lawyer()
-    cfg    = own_brevo_cfg(lid, load_config(lid))
+    cfg    = reminder_brevo_cfg(lid, load_config(lid), lawyer)   # exactly what reminders use
     subject = "LexDesk test email"
-    plain   = ("This is a test from LexDesk. If you can read this, your Brevo account is set "
-               "up correctly and hearing reminders will be sent from this address.")
+    plain   = ("This is a test from LexDesk. If you can read this, hearing reminders to your "
+               "clients will be sent the same way, and their replies will reach you.")
     result = send_email(lawyer["email"], lawyer["name"], subject,
                         "<p>" + plain + "</p>", plain, cfg)
     if result.get("success"):

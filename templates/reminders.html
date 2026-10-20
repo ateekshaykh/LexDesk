@@ -206,23 +206,26 @@
         <div style="border-top:1px solid var(--border);margin:1.25rem 0;"></div>
 
         <!-- Brevo: the lawyer's own account -->
-        <div class="section-label" style="margin-bottom:.75rem;"><i class="fa-solid fa-envelope"></i> Your Brevo Email Account</div>
+        <div class="section-label" style="margin-bottom:.75rem;"><i class="fa-solid fa-envelope"></i> Email Sender</div>
         <div class="setup-hint">
-          Reminders are sent from <strong>your own</strong> Brevo account, so clients see your
-          address. Create a free account at
-          <a href="https://app.brevo.com" target="_blank" rel="noopener" class="link-apple">app.brevo.com</a>,
-          verify your sender email under <strong>Settings → Senders &amp; IP</strong>, then create an
-          API key under <strong>Settings → SMTP &amp; API → API Keys</strong> and paste it below.
-          Your key is stored encrypted and is only used to send your reminders.
+          <strong>Nothing to set up:</strong> by default your reminders are sent through LexDesk,
+          shown to clients as <strong>{{ shared_sender_name }}</strong>. Clients' replies go to
+          <strong>your</strong> email address.<br><br>
+          <strong>Optional:</strong> to send from your own address (or if you send a lot), connect
+          your own free account at
+          <a href="https://app.brevo.com" target="_blank" rel="noopener" class="link-apple">app.brevo.com</a>:
+          verify your sender email under <strong>Settings → Senders &amp; IP</strong>, create an API key
+          under <strong>Settings → SMTP &amp; API → API Keys</strong>, and paste it below. Your key is
+          stored encrypted and used only to send your reminders.
         </div>
 
         <div class="detail-section" style="margin-bottom:1rem;">
           <div class="detail-row">
             <span>Status</span>
             {% if cfg.brevo_api_key and cfg.brevo_sender_email %}
-              <strong class="cd-sent"><i class="fa-solid fa-check"></i> Connected</strong>
+              <strong class="cd-sent"><i class="fa-solid fa-check"></i> Using your own Brevo account</strong>
             {% else %}
-              <strong class="cd-notsent"><i class="fa-solid fa-xmark"></i> Not set up — reminders will not be sent</strong>
+              <strong class="cd-sent"><i class="fa-solid fa-check"></i> Using the shared LexDesk sender</strong>
             {% endif %}
           </div>
         </div>
@@ -245,7 +248,7 @@
                    maxlength="80" value="{{ cfg.brevo_sender_name if cfg.brevo_api_key else '' }}" placeholder="Your name or firm" />
           </div>
           <button type="submit" class="btn-apple btn-primary-apple btn-save">
-            <i class="fa-solid fa-floppy-disk"></i> Save Brevo Account
+            <i class="fa-solid fa-floppy-disk"></i> Save My Brevo Account
           </button>
         </form>
 
@@ -256,7 +259,7 @@
             <button type="submit" class="btn-apple"><i class="fa-solid fa-paper-plane"></i> Send test email to me</button>
           </form>
           <form method="POST" action="{{ url_for('reminders_brevo_save') }}"
-                onsubmit="return confirm('Remove your Brevo account? Reminders will stop until you add one.');">
+                onsubmit="return confirm('Remove your Brevo account? Reminders will go out through the shared LexDesk sender instead.');">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="action" value="remove" />
             <button type="submit" class="btn-apple"><i class="fa-solid fa-trash"></i> Remove</button>
