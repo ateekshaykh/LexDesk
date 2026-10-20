@@ -79,7 +79,10 @@
 <p>
   A reminder email to your client includes the case title, the client's name, the hearing date,
   time and court, and <strong>your</strong> name, Bar Council number, phone number and email address, so that
-  the client knows who it is from. Account emails (verification, password reset, password changed)
+  the client knows who it is from. By default it is sent through LexDesk's shared sender and shows
+  as "Your Name via LexDesk"; a client who replies writes to <strong>your</strong> email address, and we
+  never see that reply. If you connect your own Brevo account, it is sent from your own address
+  instead. Account emails (verification, password reset, password changed)
   go to your own address.
 </p>
 
@@ -88,7 +91,7 @@
 <ul>
   <li><strong>Render</strong>: hosts the application.</li>
   <li><strong>Neon</strong>: the database where all the information above, including uploaded files, is stored.</li>
-  <li><strong>Brevo</strong>: delivers the emails described under “Emails we send”. Account emails (verification, password reset) go through our Brevo account. Hearing reminders go through our shared sender, with your name and your email as the reply-to address, unless you add <em>your own</em> Brevo account on the Reminders page: that API key is stored encrypted and used only to send your reminders.</li>
+  <li><strong>Brevo</strong>: delivers the emails described under “Emails we send”. Account emails (verification, password reset) go through our Brevo account. Hearing reminders go through our shared sender, with your name and your email as the reply-to address, unless you add <em>your own</em> Brevo account on the Reminders page: that API key and your sender address are stored (the key encrypted) and used only to send your reminders and to read back whether they were delivered. In that case your clients' names and email addresses also pass through your own Brevo account, which is under your agreement with Brevo, not ours.</li>
   {% if error_monitoring %}<li><strong>Sentry</strong>: receives a report when the app hits an error, so we can fix it. Reports leave out names, emails, form contents and cookies.</li>{% endif %}
   <li><strong>GitHub</strong>: holds our code and runs a scheduled timer that wakes the app each hour. It does not receive personal data.</li>
   <li><strong>Google Fonts and Cloudflare (cdnjs)</strong>: your browser loads fonts and icons directly from them, so they can see your IP address and browser details when a page loads.</li>
