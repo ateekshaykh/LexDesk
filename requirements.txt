@@ -12,13 +12,13 @@ requests==2.34.2
 werkzeug==3.1.9
 gunicorn==26.2.0
 python-dotenv==1.2.4
-tzdata==2026.5
+tzdata==2026.6
 sentry-sdk==2.73.0              # error alerts; only active when SENTRY_DSN is set
 cryptography==50.0.2            # encrypts each lawyer's own Brevo API key at rest
 
 # ── Pulled in by the above (pinned too, for a fully repeatable build) ────────
 blinker==1.9.0
-certifi==2026.10.19
+certifi==2026.10.23
 charset-normalizer==3.5.2
 click==8.5.0
 deprecated==3.0.0
@@ -32,5 +32,5 @@ packaging==26.3
 tzlocal==5.4.5
 typing-extensions==4.16.0
 urllib3==2.8.0
-wrapt==2.5.1
-wtforms==3.2.2
+wrapt==2.5.2
+wtforms==3.3.1
