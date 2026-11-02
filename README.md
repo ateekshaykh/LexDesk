@@ -149,45 +149,28 @@ In the service's **Environment** tab, see the [reference below](#-environment-va
 before you share the site: `LEGAL_OPERATOR_NAME`, `LEGAL_CONTACT_EMAIL` and (if you use a custom domain)
 `APP_BASE_URL`.
 
-### Step 5 — Keep reminders reliable on the free plan
-Render's free web service sleeps after about 15 minutes without visitors, and a sleeping app can't run its own
-hourly scheduler. So the hourly run is started from outside, by a request to `POST /internal/run-reminders`
-(which wakes the app if needed). Two things can send it:
+### Step 5 — Keep reminders running on the free plan
+Render's free web service sleeps after about 15 minutes without visitors, and Render **rate-limits requests that
+try to wake it** (the response carries `x-render-routing: hibernate-rate-limited`), so a cron service pinging the
+app cannot be relied on. Instead, the included GitHub Actions workflow (`.github/workflows/reminders.yml`) runs
+`run_reminders_job.py`, which connects to the database directly, so it does not matter whether the app is awake.
 
-* **A free cron service (recommended): [cron-job.org](https://cron-job.org).** It really runs every hour.
-* **The included GitHub Actions workflow (`.github/workflows/reminders.yml`).** It works, but GitHub runs scheduled
-  workflows on a best-effort basis; on a free account they have fired only every 3 to 6 hours. Keep it as a backup.
+In GitHub → **Settings → Secrets and variables → Actions**, add these repository secrets (same values as in Render):
+`DATABASE_URL`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and `CREDENTIALS_KEY` (or `SECRET_KEY` if you did not set
+`CREDENTIALS_KEY`). Optional: `BREVO_SENDER_NAME`, `HEARTBEAT_URL`, `SENTRY_DSN`. Then run **Hourly reminders** once from
+the **Actions** tab and check the log ends with `Done.`
 
-Whichever you use, set the shared secret once:
+* GitHub runs scheduled workflows on a best-effort basis and they are often late, so the workflow is scheduled twice
+  an hour; the app still runs at most once per ~hour. Expect the 24-hour reminder to be on time and the optional
+  2-hour one to sometimes be late. GitHub also pauses scheduled workflows in a repository with no activity for 60 days;
+  re-enable it from the Actions tab if that happens.
+* If you set a Healthchecks.io check, give it a long grace time (about 3 hours) to allow for GitHub's delays.
+* The cron-job.org jobs from earlier versions of this guide are no longer needed; pause them.
+* For reminders on time, every time, a paid always-on instance (Render Starter, about $7 a month) is the fix: the
+  app's own scheduler then runs every hour.
 
-1. Make up a long random string: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-2. In Render → **Environment**, add `CRON_SECRET` = that string.
-
-**cron-job.org setup (two jobs).** A sleeping app needs about a minute to start, and cron services give up on a
-request after roughly 30 seconds, so use one job to wake the app and a second one, a few minutes later, to start the run:
-
-| | Job 1: wake the app | Job 2: start the reminders |
-|---|---|---|
-| URL | `https://YOUR-APP.onrender.com/health` | `https://YOUR-APP.onrender.com/internal/run-reminders` |
-| Method | GET | **POST** |
-| Schedule | every hour at minute **2** | every hour at minute **7** |
-| Header | none | `Authorization: Bearer YOUR_CRON_SECRET` |
-| Failure alerts | **off** (it may time out while the app starts) | **on** |
-
-A green result for job 2 is `{"status":"started"}` (HTTP 202). The app runs at most one reminder pass per hour,
-however many things ask for one, so the cron job, the GitHub workflow and the app's own scheduler never double up.
-
-**GitHub backup.** In GitHub → **Settings → Secrets and variables → Actions**, add `CRON_SECRET` (the same string) and
-`APP_URL` (e.g. `https://lexdesk.onrender.com`), then run "Hourly reminders" once from the **Actions** tab. GitHub
-pauses scheduled workflows in a repo with no activity for 60 days; re-enable it there if that happens.
-
-**What not to do: pinging the app every few minutes to stop it sleeping.** It would make the in-app scheduler reliable,
-but Render's staff have said that keep-alive pinging goes against the spirit of the free tier, so don't rely on it.
-An hourly wake-up for a real job, as above, is ordinary use. If you need reminders without any of this, a paid
-always-on instance is the straightforward fix.
-
-`/health` is a public "is it up" check (add `?db=1` to test the database too). A suspended Render service answers
-503, so every trigger fails until you resume it, and no reminders are sent in the meantime.
+`/health` is a public "is it up" check (add `?db=1` to test the database too). `POST /internal/run-reminders`
+(with `CRON_SECRET`) still works as an extra trigger when the app is awake.
 
 ### Step 6 — Optional extras
 - **Bounce tracking:** lawyers who use their own Brevo account need no webhook: each hourly run reads their recent bounces from Brevo with their key. For the shared sender: set `BREVO_WEBHOOK_SECRET`, then in Brevo → *Transactional → Settings → Webhook* add

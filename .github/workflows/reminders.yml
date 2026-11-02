@@ -1,55 +1,65 @@
-# Hourly trigger for the hearing reminders.
+# Hourly hearing reminders, run straight from GitHub.
 #
-# Why this exists: on Render's free plan the web app goes to sleep after ~15
-# minutes without visitors, and a sleeping app can't run its own hourly
-# scheduler. This workflow wakes the app and tells it to run the reminders.
-# The app guards against double runs, so it is harmless if the app's own
-# scheduler also fires.
+# Why this runs the code here instead of calling the web app: on Render's free
+# plan the app sleeps when idle, and Render rate-limits requests that try to
+# wake it ("hibernate-rate-limited"), so an outside ping cannot be relied on.
+# This job connects to the database directly, so it does not matter whether the
+# web app is awake. The app guards against double runs, so it is harmless if the
+# app's own scheduler or another trigger also fires.
 #
-# One-time setup (repo → Settings → Secrets and variables → Actions → New secret):
-#   APP_URL      the app's address, e.g. https://lexdesk-s71e.onrender.com
-#   CRON_SECRET  a long random string; set the SAME value as the CRON_SECRET
-#                environment variable on Render.
+# One-time setup (repo -> Settings -> Secrets and variables -> Actions -> New
+# repository secret). Use the SAME values as in Render -> Environment:
+#   DATABASE_URL         the Neon connection string                (required)
+#   BREVO_API_KEY        the platform's Brevo key                  (required)
+#   BREVO_SENDER_EMAIL   the verified shared sender                (required)
+#   BREVO_SENDER_NAME    sender display name                       (optional)
+#   CREDENTIALS_KEY      decrypts lawyers' own Brevo keys          (required if set in Render)
+#   SECRET_KEY           only if CREDENTIALS_KEY is NOT set in Render
+#   HEARTBEAT_URL        your Healthchecks.io ping URL             (optional)
+#   SENTRY_DSN           error alerts                              (optional)
 #
-# Note: GitHub pauses scheduled workflows in a repository with no activity for
-# 60 days. If that happens, re-enable it from the Actions tab.
+# Note: GitHub runs scheduled workflows on a best-effort basis (often late), and
+# pauses them in a repository with no activity for 60 days. Re-enable from the
+# Actions tab if that happens.
 
 name: Hourly reminders
 
 on:
   schedule:
-    - cron: "7 * * * *"      # minute 7 of every hour (UTC)
+    - cron: "7,37 * * * *"   # twice an hour (UTC); the app runs at most once per ~hour
   workflow_dispatch:         # lets you run it by hand from the Actions tab
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: reminders
+  cancel-in-progress: false
 
 jobs:
-  trigger:
+  run:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Wake the app and start the reminder run
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run the reminders
         env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          set -euo pipefail
-          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
-            echo "::error::Add the APP_URL and CRON_SECRET repository secrets (see the comments at the top of this file)."
-            exit 1
-          fi
-          APP_URL="${APP_URL%/}"
-
-          # A sleeping free-tier app can take a minute or two to start, so retry.
-          echo "Waking the app..."
-          curl --fail --silent --show-error \
-               --retry 10 --retry-delay 15 --retry-all-errors --retry-connrefused \
-               --max-time 90 "$APP_URL/health" > /dev/null
-
-          echo "Starting the reminder run..."
-          curl --fail --silent --show-error \
-               --retry 3 --retry-delay 10 --retry-all-errors \
-               --max-time 60 -X POST \
-               -H "Authorization: Bearer $CRON_SECRET" \
-               "$APP_URL/internal/run-reminders"
-          echo
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
+          BREVO_SENDER_NAME: ${{ secrets.BREVO_SENDER_NAME }}
+          CREDENTIALS_KEY: ${{ secrets.CREDENTIALS_KEY }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          APP_TIMEZONE: Asia/Kolkata
+        run: python run_reminders_job.py
