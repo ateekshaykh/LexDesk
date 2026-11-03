@@ -290,6 +290,13 @@ def init_db():
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS reminder_claimed_at        TIMESTAMPTZ;
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS second_reminder_claimed_at TIMESTAMPTZ;
 
+    -- Semi-automatic WhatsApp reminders (see whatsapp.py): whether the client agreed
+    -- to receive them, and the hearing date the lawyer last marked one as sent for
+    -- (a new hearing date makes the case due again, with no reset needed).
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS whatsapp_ok       BOOLEAN DEFAULT FALSE;
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS whatsapp_sent_for TEXT;
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS whatsapp_sent_at  TEXT;
+
     CREATE TABLE IF NOT EXISTS documents (
         id          TEXT PRIMARY KEY,
         case_id     TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
@@ -648,7 +655,7 @@ def insert_case(case: dict):
                         court_name, court_number,
                         hearing_date, hearing_time, prev_hearing_date,
                         status, stage, remarks,
-                        reminder_sent, second_reminder_sent, created_at
+                        reminder_sent, second_reminder_sent, whatsapp_ok, created_at
                     ) VALUES (
                         %(id)s, %(lawyer_id)s, %(title)s, %(case_number)s,
                         %(fir_number)s, %(client_name)s, %(client_phone)s,
@@ -656,7 +663,8 @@ def insert_case(case: dict):
                         %(court_name)s, %(court_number)s,
                         %(hearing_date)s, %(hearing_time)s, %(prev_hearing_date)s,
                         %(status)s, %(stage)s, %(remarks)s,
-                        %(reminder_sent)s, %(second_reminder_sent)s, %(created_at)s
+                        %(reminder_sent)s, %(second_reminder_sent)s, %(whatsapp_ok)s,
+                        %(created_at)s
                     )
                 """, {
                     "id":                   case.get("id"),
@@ -679,6 +687,7 @@ def insert_case(case: dict):
                     "remarks":              case.get("remarks",""),
                     "reminder_sent":        False,
                     "second_reminder_sent": False,
+                    "whatsapp_ok":          bool(case.get("whatsapp_ok")),
                     "created_at":           case.get("created_at",
                                             local_now().strftime("%Y-%m-%d %H:%M:%S")),
                 })
@@ -710,6 +719,7 @@ def update_case(case: dict, lawyer_id: str) -> bool:
                         status            = %(status)s,
                         stage             = %(stage)s,
                         remarks           = %(remarks)s,
+                        whatsapp_ok       = %(whatsapp_ok)s,
                         updated_at        = %(updated_at)s
                     WHERE id = %(id)s AND lawyer_id = %(owner_id)s
                 """, {
@@ -731,6 +741,7 @@ def update_case(case: dict, lawyer_id: str) -> bool:
                     "status":           case.get("status","Active"),
                     "stage":            case.get("stage",""),
                     "remarks":          case.get("remarks",""),
+                    "whatsapp_ok":      bool(case.get("whatsapp_ok")),
                     "updated_at":       case.get("updated_at",
                                         local_now().strftime("%Y-%m-%d %H:%M:%S")),
                 })
@@ -780,6 +791,22 @@ def set_second_reminder_sent(case_id: str):
                 cur.execute("""
                     UPDATE cases SET second_reminder_sent = TRUE WHERE id = %s
                 """, (case_id,))
+    finally:
+        conn.close()
+
+
+def set_whatsapp_sent(case_id: str, lawyer_id: str, hearing_date, sent_at) -> bool:
+    """Record that the lawyer sent the WhatsApp reminder for this hearing date
+    (hearing_date=None, sent_at=None undoes it). False if it isn't their case."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE cases SET whatsapp_sent_for = %s, whatsapp_sent_at = %s
+                    WHERE id = %s AND lawyer_id = %s
+                """, (hearing_date, sent_at, case_id, lawyer_id))
+                return cur.rowcount > 0
     finally:
         conn.close()
 

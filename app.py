@@ -56,11 +56,13 @@ from database import (
     load_reminders, append_reminder_log,
     load_config, save_config,
     load_lawyer_brevo, save_lawyer_brevo, clear_lawyer_brevo,
+    set_whatsapp_sent,
     hash_plaintext_passwords,
 )
 from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
                       DAILY_EMAIL_LIMIT, own_brevo_cfg, reminder_brevo_cfg, send_email, _text)
+from whatsapp import whatsapp_rows
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email,
                             build_email_change_confirm_email,
@@ -524,7 +526,7 @@ def brevo_webhook():
 #  LEGAL_JURISDICTION. Change LEGAL_LAST_UPDATED whenever the wording changes.
 # ══════════════════════════════════════════════════════════════════════════════
 
-LEGAL_LAST_UPDATED = "20 October 2026"
+LEGAL_LAST_UPDATED = "3 November 2026"
 
 def _legal_context():
     return {
@@ -1072,6 +1074,7 @@ def add_case():
             "status":                request.form.get("status","Active").strip(),
             "stage":                 request.form.get("stage","").strip(),
             "remarks":               request.form.get("remarks","").strip(),
+            "whatsapp_ok":           request.form.get("whatsapp_ok") == "1",
             "reminder_sent":         False,
             "second_reminder_sent":  False,
             "created_at":            local_now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1193,6 +1196,7 @@ def edit_case(case_id):
             "status":            request.form.get("status","Active").strip(),
             "stage":             request.form.get("stage","").strip(),
             "remarks":           request.form.get("remarks","").strip(),
+            "whatsapp_ok":       request.form.get("whatsapp_ok") == "1",
             "updated_at":        local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
         if not _client_email_ok(updated["client_email"]):
@@ -1450,6 +1454,42 @@ def reminders_brevo_test():
     else:
         flash("The test email could not be sent: " + result.get("error", "unknown error"), "error")
     return redirect(url_for("reminders_dashboard"))
+
+
+@app.route("/reminders/whatsapp")
+def whatsapp_reminders():
+    """Clients due a WhatsApp reminder, each with a button that opens WhatsApp with
+    the message ready. The lawyer sends it from their own WhatsApp."""
+    if login_required(): return redirect(url_for("login"))
+    lid   = session["lawyer_id"]
+    hours = load_config(lid)["reminder_hours_before"]
+    due, attention = whatsapp_rows(load_cases_for_lawyer(lid), get_current_lawyer(),
+                                   local_now(), hours)
+    resp = make_response(render_template("whatsapp.html", due=due, attention=attention,
+                                         hours=hours))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/reminders/whatsapp/<case_id>/sent", methods=["POST"])
+def whatsapp_mark_sent(case_id):
+    """The lawyer says they sent this hearing's WhatsApp reminder (or undoes that)."""
+    if login_required(): return redirect(url_for("login"))
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
+    if not case:
+        flash("We couldn't find that case. It may have been deleted.", "error")
+        return redirect(url_for("whatsapp_reminders"))
+    if request.form.get("undo") == "1":
+        set_whatsapp_sent(case_id, lid, None, None)
+        flash("Marked as not sent.", "success")
+    elif case.get("hearing_date"):
+        set_whatsapp_sent(case_id, lid, case["hearing_date"],
+                          local_now().strftime("%Y-%m-%d %H:%M:%S"))
+        add_case_event(case_id, lid, "whatsapp",
+                       f"WhatsApp reminder for the {case['hearing_date']} hearing marked as sent.")
+        flash(f"Marked as sent to {case.get('client_name') or 'the client'}.", "success")
+    return redirect(url_for("whatsapp_reminders"))
 
 
 @app.route("/reminders/toggle", methods=["POST"])

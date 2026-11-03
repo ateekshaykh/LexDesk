@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp reminders — LexDesk{% endblock %}
+
+{% block content %}
+<div class="page-wrapper">
+
+  {% from "_macros.html" import breadcrumbs %}
+  {{ breadcrumbs([("Reminders", url_for('reminders_dashboard')), ("WhatsApp", None)]) }}
+  <h1 class="page-title"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Reminders</h1><br>
+  <p class="page-subtitle" style="margin-top:-1.5rem;">
+    Hearings in the next {{ hours }} hours. Tap <strong>Send on WhatsApp</strong>: WhatsApp opens with the
+    message ready, and you press send from your own WhatsApp. Then tap <strong>Mark as sent</strong>.
+  </p>
+
+  <div class="profile-card" style="margin-top:1.25rem;">
+    <div class="section-label">
+      <i class="fa-solid fa-paper-plane"></i> Ready to send
+      <span class="section-label-note">{{ due | length }} client{{ '' if due | length == 1 else 's' }}</span>
+    </div>
+
+    {% if due %}
+      {% for case in due %}
+      <div class="detail-row pending-row">
+        <div>
+          <div class="pending-title">{{ case.title }}</div>
+          <div class="pending-meta">{{ case.client_name }} · {{ case.client_phone }}</div>
+          <div class="pending-meta">
+            {{ case.hearing_date }}{% if case.time_display %} @ {{ case.time_display }}{% endif %}
+            ·
+            {% if case.hours_away < 1 %}{{ (case.hours_away * 60) | round | int }} min away
+            {% elif case.hours_away < 24 %}{{ case.hours_away }}h away
+            {% else %}{{ (case.hours_away / 24) | round(1) }} days away{% endif %}
+          </div>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+          <a href="{{ case.link }}" target="_blank" rel="noopener noreferrer"
+             class="btn-apple btn-primary-apple btn-sm">
+            <i class="fa-brands fa-whatsapp"></i> Send on WhatsApp
+          </a>
+          <form method="POST" action="{{ url_for('whatsapp_mark_sent', case_id=case.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+              <i class="fa-solid fa-check"></i> Mark as sent
+            </button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-pending">
+        <i class="fa-solid fa-circle-check"></i> Nothing to send right now.
+      </div>
+    {% endif %}
+  </div>
+
+  {% if attention %}
+  <div class="profile-card" style="margin-top:1.25rem;">
+    <div class="section-label">
+      <i class="fa-solid fa-triangle-exclamation"></i> Needs your attention
+      <span class="section-label-note">No WhatsApp link yet</span>
+    </div>
+    {% for case in attention %}
+    <div class="detail-row pending-row">
+      <div>
+        <div class="pending-title">{{ case.title }}</div>
+        <div class="pending-meta">{{ case.client_name }} · {{ case.hearing_date }}</div>
+        <div class="pending-meta">{{ case.reason }}</div>
+      </div>
+      <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm">
+        <i class="fa-solid fa-pen"></i> Edit case
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="profile-card" style="margin-top:1.25rem;">
+    <div class="section-label"><i class="fa-solid fa-circle-info"></i> How this works</div>
+    <p class="agent-hint">
+      LexDesk never sends WhatsApp messages for you. The message is sent from <strong>your own</strong>
+      WhatsApp account, only after you press send, so nothing runs in the background and your number is
+      not at risk. Only clients you have marked as agreeing to WhatsApp reminders are listed.
+      Email reminders keep running automatically alongside this.
+    </p>
+  </div>
+
+</div>
+{% endblock %}

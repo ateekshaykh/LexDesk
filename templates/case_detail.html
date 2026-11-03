@@ -186,6 +186,18 @@
           {% endif %}
         </strong>
       </div>
+      <div class="detail-row">
+        <span>WhatsApp reminder</span>
+        <strong>
+          {% if not case.get('whatsapp_ok') %}
+            <span class="cd-notsent">Client has not agreed</span>
+          {% elif case.get('whatsapp_sent_for') and case.get('whatsapp_sent_for') == case.get('hearing_date') %}
+            <span class="cd-sent"><i class="fa-solid fa-check"></i> Marked sent{% if case.get('whatsapp_sent_at') %} on {{ case.whatsapp_sent_at[:10] }}{% endif %}</span>
+          {% else %}
+            <a href="{{ url_for('whatsapp_reminders') }}" class="link-apple">Not yet — open WhatsApp page</a>
+          {% endif %}
+        </strong>
+      </div>
       {% if documents %}
       <div class="detail-row">
         <span>Quick Access</span>
@@ -261,7 +273,7 @@
         <div class="history-meta">
           <span class="history-kind">{{ {'note': 'Note', 'created': 'Added', 'hearing': 'Hearing', 'status': 'Status',
                                          'stage': 'Stage', 'court': 'Court', 'client': 'Client',
-                                         'email_problem': 'Email problem'}.get(ev.kind, 'Update') }}</span>
+                                         'email_problem': 'Email problem', 'whatsapp': 'WhatsApp'}.get(ev.kind, 'Update') }}</span>
           <time>{{ ev.created_at[:16] }}</time>
           {% if ev.kind == 'note' %}
           <form method="POST" action="{{ url_for('delete_case_note_route', case_id=case.id, event_id=ev.id) }}"

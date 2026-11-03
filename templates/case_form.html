@@ -152,6 +152,15 @@
       </div>
 
       <div class="form-group">
+        <label class="radio-label" for="whatsapp_ok">
+          <input type="checkbox" id="whatsapp_ok" name="whatsapp_ok" value="1"
+                 {% if case.get('whatsapp_ok') %}checked{% endif %} />
+          The client has agreed to receive WhatsApp reminders on the phone number above
+        </label>
+        <p class="field-hint">Only then will this client appear on your WhatsApp Reminders page.</p>
+      </div>
+
+      <div class="form-group">
         <label class="form-label" for="client_address">Client Address</label>
         <textarea class="form-control-apple" id="client_address" name="client_address"
                   rows="2"
