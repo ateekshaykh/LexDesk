@@ -4,7 +4,9 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+import account_emails
 import whatsapp
+import whatsapp_digest
 from conftest import make_case
 
 NOW = datetime(2026, 11, 3, 9, 0)
@@ -104,6 +106,7 @@ def wa(A, env, monkeypatch):
     monkeypatch.setattr(A, "load_config", lambda lid: {"reminder_hours_before": 24})
     monkeypatch.setattr(A, "set_whatsapp_sent", lambda *a: marks.append(a) or True)
     monkeypatch.setattr(A, "local_now", lambda: NOW)
+    monkeypatch.setattr(A, "digest_enabled", lambda lid: True)
     return marks
 
 
@@ -142,3 +145,92 @@ def test_you_cannot_mark_someone_elses_case(client, env, wa):
 def test_the_pages_need_a_login(anon):
     assert anon.get("/reminders/whatsapp").status_code == 302
     assert anon.post("/reminders/whatsapp/c1/sent").status_code == 302
+
+
+# ── the morning email ─────────────────────────────────────────────────────────
+class Digest:
+    """In-memory stand-ins for what the digest reads and writes."""
+
+    def __init__(self):
+        self.settings, self.cases, self.sent, self.send_ok = {}, [], [], True
+
+
+@pytest.fixture
+def digest(monkeypatch):
+    d = Digest()
+    lawyer_settings = lambda lid, key, default="": d.settings.get((lid, key), default)
+    monkeypatch.setattr(whatsapp_digest, "get_lawyer_setting", lawyer_settings)
+    monkeypatch.setattr(whatsapp_digest, "set_lawyer_setting",
+                        lambda lid, key, value: d.settings.__setitem__((lid, key), value))
+    monkeypatch.setattr(whatsapp_digest, "load_config", lambda lid: {"reminder_hours_before": 24})
+    monkeypatch.setattr(whatsapp_digest, "load_cases_for_lawyer", lambda lid: d.cases)
+    monkeypatch.setattr(whatsapp_digest, "local_now", lambda: NOW)
+    monkeypatch.setattr(whatsapp_digest, "send_account_email",
+                        lambda lawyer, subject, html, plain: d.sent.append((subject, html, plain))
+                        or {"success": d.send_ok, "error": "boom"})
+    d.lawyer = {"id": "L", "name": "Adv. Rao", "email": "rao@example.com"}
+    return d
+
+
+def test_the_digest_goes_out_once_a_day_when_someone_is_due(digest):
+    digest.cases = [_case()]
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is True
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is False      # same day
+    assert len(digest.sent) == 1 and digest.sent[0][0] == "1 WhatsApp reminder to send"
+
+
+def test_the_digest_lists_names_but_no_phone_numbers_or_message(digest):
+    digest.cases = [_case(title="Rao vs. State", client_phone="98765 43210")]
+    whatsapp_digest.send_digest_if_due(digest.lawyer)
+    _, html, plain = digest.sent[0]
+    for text in (html, plain):
+        assert "Client 1" in text and "Rao vs. State" in text
+        assert "98765" not in text and "wa.me" not in text and "upcoming court hearing" not in text
+
+
+def test_no_email_when_nobody_is_due_and_the_day_is_not_used_up(digest):
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is False and not digest.sent
+    digest.cases = [_case()]                                    # someone becomes due later today
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is True
+
+
+def test_no_email_before_the_morning_hour(digest, monkeypatch):
+    digest.cases = [_case()]
+    monkeypatch.setattr(whatsapp_digest, "local_now", lambda: NOW.replace(hour=6))
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is False
+
+
+def test_a_lawyer_who_turned_it_off_gets_nothing(digest):
+    digest.cases = [_case()]
+    digest.settings[("L", whatsapp_digest.SETTING_ON)] = "false"
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is False and not digest.sent
+
+
+def test_a_failed_send_is_retried_on_the_next_run(digest):
+    digest.cases, digest.send_ok = [_case()], False
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is False
+    digest.send_ok = True
+    assert whatsapp_digest.send_digest_if_due(digest.lawyer) is True
+
+
+def test_the_email_links_to_the_page_only_when_the_address_is_known(monkeypatch):
+    rows = [dict(_case(), time_display="2:30 PM")]
+    _, html, plain = account_emails.build_whatsapp_digest_email(
+        "Adv. Rao", rows, "https://lexdesk.example/reminders/whatsapp")
+    assert "https://lexdesk.example/reminders/whatsapp" in html and "https://lexdesk.example" in plain
+    _, html, plain = account_emails.build_whatsapp_digest_email("Adv. Rao", rows, "")
+    assert "href=" not in html and "Sign in to LexDesk" in plain
+
+
+def test_client_text_in_the_email_is_escaped():
+    rows = [dict(_case(client_name="<b>x</b>", title="<script>alert(1)</script>"), time_display="")]
+    _, html, _ = account_emails.build_whatsapp_digest_email("A", rows, "")
+    assert "<script>" not in html and "&lt;script&gt;" in html
+
+
+def test_the_toggle_flips_the_setting(client, env, wa, monkeypatch, A):
+    saved = {}
+    monkeypatch.setattr(A, "digest_enabled", lambda lid: saved.get("on", True))
+    monkeypatch.setattr(A, "set_lawyer_setting", lambda lid, key, value: saved.update(on=value == "true"))
+    client.post("/reminders/whatsapp/digest")
+    assert saved == {"on": False}

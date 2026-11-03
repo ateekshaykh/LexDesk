@@ -17,6 +17,8 @@
 #   SECRET_KEY           only if CREDENTIALS_KEY is NOT set in Render
 #   HEARTBEAT_URL        your Healthchecks.io ping URL             (optional)
 #   SENTRY_DSN           error alerts                              (optional)
+#   APP_BASE_URL         your site address, e.g. https://lexdesk-s71e.onrender.com
+#                        (optional; the link in the morning WhatsApp email)
 #
 # Note: GitHub runs scheduled workflows on a best-effort basis (often late), and
 # pauses them in a repository with no activity for 60 days. Re-enable from the
@@ -61,5 +63,6 @@ jobs:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
           APP_TIMEZONE: Asia/Kolkata
         run: python run_reminders_job.py

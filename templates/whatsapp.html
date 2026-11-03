@@ -75,6 +75,25 @@
   {% endif %}
 
   <div class="profile-card" style="margin-top:1.25rem;">
+    <div class="section-label"><i class="fa-solid fa-envelope"></i> Morning email</div>
+    <p class="agent-hint">
+      {% if digest_on %}
+        Each morning LexDesk emails you a list of who is due a WhatsApp reminder that day, with a link to this page.
+        It only comes on days when somebody is due.
+      {% else %}
+        The morning email is off. Turn it on to get a list of who is due a WhatsApp reminder each day.
+      {% endif %}
+    </p>
+    <form method="POST" action="{{ url_for('whatsapp_digest_toggle') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+        {% if digest_on %}<i class="fa-solid fa-bell-slash"></i> Turn off morning email
+        {% else %}<i class="fa-solid fa-bell"></i> Turn on morning email{% endif %}
+      </button>
+    </form>
+  </div>
+
+  <div class="profile-card" style="margin-top:1.25rem;">
     <div class="section-label"><i class="fa-solid fa-circle-info"></i> How this works</div>
     <p class="agent-hint">
       LexDesk never sends WhatsApp messages for you. The message is sent from <strong>your own</strong>

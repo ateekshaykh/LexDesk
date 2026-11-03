@@ -1454,6 +1454,31 @@ def save_config(lawyer_id: str, cfg: dict):
     finally:
         conn.close()
 
+def get_lawyer_setting(lawyer_id: str, key: str, default: str = "") -> str:
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM lawyer_config WHERE lawyer_id = %s AND key = %s",
+                        (lawyer_id, key))
+            row = cur.fetchone()
+            return row["value"] if row else default
+    finally:
+        conn.close()
+
+
+def set_lawyer_setting(lawyer_id: str, key: str, value: str):
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO lawyer_config (lawyer_id, key, value) VALUES (%s, %s, %s)
+                    ON CONFLICT (lawyer_id, key) DO UPDATE SET value = EXCLUDED.value
+                """, (lawyer_id, key, value))
+    finally:
+        conn.close()
+
+
 # ── A lawyer's own Brevo account ─────────────────────────────────────────────
 # Reminders go out through each lawyer's own Brevo account and sender address.
 # The API key is stored encrypted; the platform's own Brevo credentials (from

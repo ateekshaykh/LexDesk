@@ -161,6 +161,58 @@ def build_verification_email(name, link, valid_hours):
     return subject, _wrap(subject, "Confirm your email", body, footer), plain
 
 
+def build_whatsapp_digest_email(name, rows, page_url):
+    """Returns (subject, html_body, plain_body): who is due a WhatsApp reminder.
+    Names and hearing times only; the message and phone numbers stay in the app."""
+    name = _text(name, 100) or "there"
+    n = len(rows)
+    subject = f"{n} WhatsApp reminder{'' if n == 1 else 's'} to send"
+
+    def when(r):
+        date = _text(r.get("hearing_date"), 20)
+        return f"{date} at {_text(r.get('time_display'), 20)}" if r.get("time_display") else date
+
+    plain_rows = "\n".join(
+        f"- {_text(r.get('client_name'), 100)}: {_text(r.get('title'), 120)} ({when(r)})" for r in rows)
+    plain = (
+        f"Hello {name},\n\n"
+        f"{n} client{'s' if n != 1 else ''} with a hearing coming up "
+        f"{'are' if n != 1 else 'is'} due a WhatsApp reminder:\n\n{plain_rows}\n\n"
+        + (f"Open the list and send them from your own WhatsApp:\n{page_url}\n\n"
+           if page_url else "Sign in to LexDesk and open Reminders > WhatsApp to send them.\n\n")
+        + "To stop these emails, switch them off on the WhatsApp reminders page.\n\n"
+          "(Sent by LexDesk. Replies to this message are not read.)"
+    )
+
+    items = "".join(
+        f'<tr><td style="padding:9px 0;border-top:1px solid {_RULE};font-family:{_SANS};'
+        f'font-size:14px;color:{_INK};line-height:1.5;">'
+        f'<strong>{_esc(_text(r.get("client_name"), 100))}</strong><br>'
+        f'<span style="color:{_MUTED};font-size:13px;">{_esc(_text(r.get("title"), 120))} '
+        f'&middot; {_esc(when(r))}</span></td></tr>'
+        for r in rows
+    )
+    button = (
+        f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px 0 22px 0;">'
+        f'<tr><td style="background:{_NAVY};border-radius:8px;">'
+        f'<a href="{_esc(page_url)}" style="display:inline-block;padding:13px 26px;'
+        f"font-family:{_SANS};font-size:15px;font-weight:600;color:#ffffff;"
+        f'text-decoration:none;">Open WhatsApp reminders</a></td></tr></table>'
+    ) if page_url else _p("Sign in to LexDesk and open Reminders, then WhatsApp.", bottom=18)
+    body = (
+        _p(f"Hello {_esc(name)},")
+        + _p(f"<strong style=\"color:{_INK};\">{n}</strong> client{'s' if n != 1 else ''} with a hearing "
+             "coming up " + ("are" if n != 1 else "is") + " due a WhatsApp reminder. The message is "
+             "ready in LexDesk: you open WhatsApp from there and press send.", bottom=8)
+        + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+          f'style="border-bottom:1px solid {_RULE};margin-top:12px;">{items}</table>'
+        + button
+        + _p("To stop these emails, switch them off on the WhatsApp reminders page.", bottom=0)
+    )
+    footer = "This email was sent automatically by LexDesk.<br>Replies to this email are not read."
+    return subject, _wrap(subject, "WhatsApp reminders to send", body, footer), plain
+
+
 def build_password_changed_email(name, forgot_link, when_text):
     """Returns (subject, html_body, plain_body) for the 'password was changed' notice."""
     name = _text(name, 100) or "there"

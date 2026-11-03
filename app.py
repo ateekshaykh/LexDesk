@@ -56,13 +56,14 @@ from database import (
     load_reminders, append_reminder_log,
     load_config, save_config,
     load_lawyer_brevo, save_lawyer_brevo, clear_lawyer_brevo,
-    set_whatsapp_sent,
+    set_whatsapp_sent, get_lawyer_setting, set_lawyer_setting,
     hash_plaintext_passwords,
 )
 from observability import setup_logging, init_sentry
 from reminder import (run_reminders, run_scheduled_reminders, is_valid_email,
                       DAILY_EMAIL_LIMIT, own_brevo_cfg, reminder_brevo_cfg, send_email, _text)
 from whatsapp import whatsapp_rows
+from whatsapp_digest import digest_enabled, SETTING_ON as DIGEST_SETTING
 from account_emails import (build_password_reset_email, build_password_changed_email,
                             build_verification_email, send_account_email,
                             build_email_change_confirm_email,
@@ -1466,9 +1467,21 @@ def whatsapp_reminders():
     due, attention = whatsapp_rows(load_cases_for_lawyer(lid), get_current_lawyer(),
                                    local_now(), hours)
     resp = make_response(render_template("whatsapp.html", due=due, attention=attention,
-                                         hours=hours))
+                                         hours=hours, digest_on=digest_enabled(lid)))
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@app.route("/reminders/whatsapp/digest", methods=["POST"])
+def whatsapp_digest_toggle():
+    """Turn the morning email that lists who is due a WhatsApp reminder on or off."""
+    if login_required(): return redirect(url_for("login"))
+    lid = session["lawyer_id"]
+    on  = not digest_enabled(lid)
+    set_lawyer_setting(lid, DIGEST_SETTING, "true" if on else "false")
+    flash("You'll get a morning email listing who is due a WhatsApp reminder." if on
+          else "Morning email switched off.", "success")
+    return redirect(url_for("whatsapp_reminders"))
 
 
 @app.route("/reminders/whatsapp/<case_id>/sent", methods=["POST"])

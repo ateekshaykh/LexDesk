@@ -929,6 +929,13 @@ def run_reminders(lawyer_id, dry_run=False):
     return svc.run()
 
 
+def _send_whatsapp_digest(lawyer):
+    """The lawyer's morning WhatsApp list (see whatsapp_digest.py). Imported here,
+    not at the top, because that module itself imports this one."""
+    from whatsapp_digest import send_digest_if_due
+    return send_digest_if_due(lawyer)
+
+
 def run_all_reminders():
     """
     The hourly job: run every lawyer's reminders, each with that lawyer's own
@@ -950,6 +957,10 @@ def run_all_reminders():
             except Exception:                 # never let this block the reminders themselves
                 log.warning("Could not sync delivery reports", extra={"lawyer": lid}, exc_info=True)
             summary[lid] = run_reminders(lid, dry_run=False)
+            try:
+                _send_whatsapp_digest(lawyer)
+            except Exception:                 # a missing digest must never affect the run
+                log.warning("Could not send the WhatsApp digest", extra={"lawyer": lid}, exc_info=True)
         except Exception:
             log.exception("Reminder run crashed for one lawyer", extra={"lawyer": lid})
     return summary
