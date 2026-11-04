@@ -3,7 +3,7 @@
 
 {% block meta %}
   {% set share_title = "LexDesk — Case management for practising lawyers" %}
-  {% set share_desc = "Track cases, court dates and client documents in one place, and email your clients before every hearing." %}
+  {% set share_desc = "Track cases, court dates and client documents in one place, and remind your clients before every hearing by email or WhatsApp." %}
   <meta name="description" content="{{ share_desc }}" />
   <meta name="theme-color" content="#f8f6f0" />
   <link rel="canonical" href="{{ url_for('index', _external=True) }}" />
@@ -45,11 +45,11 @@
       <h1>Every hearing, every file, <span>before the bell rings.</span></h1>
       <p class="home-lead">
         LexDesk keeps your cases, court dates and client documents in one quiet place —
-        and emails your clients ahead of each hearing, so you don't have to.
+        and reminds your clients ahead of each hearing, by email on its own or on WhatsApp in one tap.
       </p>
       <div class="home-cta">
         <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
-        <p class="home-cta-note">Already have an account? <a href="{{ url_for('login') }}" class="link-apple">Sign in</a></p>
+        <p class="home-cta-note">Nothing to set up. Already have an account? <a href="{{ url_for('login') }}" class="link-apple">Sign in</a></p>
       </div>
     </div>
 
@@ -85,8 +85,30 @@
           <span class="status-badge status-active">Active</span>
         </li>
       </ul>
-      <div class="home-board-foot"><i class="fa-solid fa-envelope"></i> Client reminded by email before each hearing</div>
+      <div class="home-board-foot"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Client reminded before each hearing, by email or WhatsApp</div>
     </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="home-steps" aria-labelledby="home-steps-title">
+    <h2 id="home-steps-title">Three steps, then you're set</h2>
+    <ol>
+      <li>
+        <span class="home-step-num" aria-hidden="true">1</span>
+        <h3>Add the case</h3>
+        <p>The court, the next hearing date and time, and your client's contact details.</p>
+      </li>
+      <li>
+        <span class="home-step-num" aria-hidden="true">2</span>
+        <h3>Your client is reminded</h3>
+        <p>An email goes out on its own before the hearing. For WhatsApp, LexDesk has the message ready and you press send.</p>
+      </li>
+      <li>
+        <span class="home-step-num" aria-hidden="true">3</span>
+        <h3>Walk in prepared</h3>
+        <p>The dates, the documents and the history of the matter are all in one place.</p>
+      </li>
+    </ol>
   </section>
 
   <!-- What it does -->
@@ -94,19 +116,34 @@
     <h2>Built around how a case actually moves</h2>
     <div class="home-feature-grid">
       <article>
-        <i class="fa-solid fa-gavel"></i>
+        <i class="fa-solid fa-gavel" aria-hidden="true"></i>
         <h3>Cases, courts and stages</h3>
         <p>Record the court, court number, hearing date and time, status and stage for every matter, and see them all in one table.</p>
       </article>
       <article>
-        <i class="fa-solid fa-envelope"></i>
-        <h3>Automatic hearing reminders</h3>
-        <p>Clients receive an email ahead of each hearing, with an optional second reminder, and their replies come straight to you. Choose the timing, and pause the service whenever you need to.</p>
+        <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+        <h3>Automatic email reminders</h3>
+        <p>Clients receive an email ahead of each hearing, with an optional second reminder, and their replies come straight to you. Nothing to set up. Choose the timing, and pause whenever you need to.</p>
       </article>
       <article>
-        <i class="fa-solid fa-paperclip"></i>
+        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+        <h3>WhatsApp in one tap</h3>
+        <p>For clients who prefer WhatsApp, LexDesk lists who is due and opens the chat with the message ready. You send it from your own WhatsApp, so it costs nothing and your number is never at risk.</p>
+      </article>
+      <article>
+        <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
         <h3>Documents with the case</h3>
         <p>Upload pleadings, orders and evidence against the case they belong to, and find them again from the dashboard.</p>
+      </article>
+      <article>
+        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+        <h3>A history for every case</h3>
+        <p>Hearing dates, status and stage changes are logged as they happen, and you can add your own notes to the timeline.</p>
+      </article>
+      <article>
+        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+        <h3>Your data stays yours</h3>
+        <p>No advertising and no analytics. Export your cases, or delete your account and everything in it, whenever you like.</p>
       </article>
     </div>
   </section>
@@ -119,6 +156,9 @@
       reminders in order. We'd love to help make your court days a little calmer, so you
       can spend your time where it counts: on the case in front of you.
     </p>
+    <div class="home-cta">
+      <a href="{{ url_for('register') }}" class="btn-apple btn-primary-apple">Create your account</a>
+    </div>
   </section>
 
 </main>

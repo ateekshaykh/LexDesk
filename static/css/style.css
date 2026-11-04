@@ -1035,12 +1035,28 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
 .home-feature-grid h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; margin-bottom: 0.4rem; }
 .home-feature-grid p { font-size: 14.5px; color: var(--text-secondary); max-width: 40ch; }
 
+.home-steps { padding: 0 0 3.5rem; }
+.home-steps h2 {
+  font-family: var(--font-display); font-weight: 600; font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: -0.015em; text-wrap: balance;
+}
+.home-steps ol { list-style: none; display: grid; grid-template-columns: 1fr; gap: 1.75rem; margin-top: 2rem; padding: 0; }
+@media (min-width: 800px) { .home-steps ol { grid-template-columns: repeat(3, 1fr); gap: 2.5rem; } }
+.home-step-num {
+  display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem;
+  margin-bottom: 0.75rem; border: 1px solid var(--gold-line); border-radius: 50%;
+  font-family: var(--font-display); font-weight: 600; color: var(--accent);
+}
+.home-steps h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; margin-bottom: 0.4rem; }
+.home-steps p { font-size: 14.5px; color: var(--text-secondary); max-width: 40ch; }
+
 .home-closing { border-top: 1px solid var(--gold-line); padding: 3rem 0 4rem; max-width: 60ch; }
 .home-closing h2 {
   font-family: var(--font-display); font-weight: 600; font-size: clamp(1.4rem, 2.6vw, 1.8rem);
   letter-spacing: -0.015em; text-wrap: balance;
 }
 .home-closing p { margin-top: 0.75rem; font-size: 15px; color: var(--text-secondary); }
+.home-closing .home-cta { margin-top: 1.5rem; }
 
 
 
