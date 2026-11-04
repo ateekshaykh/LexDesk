@@ -20,17 +20,19 @@
 {% endif %}
 
 <main>
-  <article class="legal">
+  <article class="legal{% block legal_class %}{% endblock %}">
     <p class="legal-eyebrow">{% block legal_eyebrow %}{% endblock %}</p>
     <h1>{% block legal_title %}{% endblock %}</h1>
-    <p class="legal-updated">Last updated: {{ updated }}</p>
+    {% if updated %}<p class="legal-updated">Last updated: {{ updated }}</p>{% endif %}
 
     {% block legal_body %}{% endblock %}
 
-    <nav class="legal-other" aria-label="Other legal pages">
+    <nav class="legal-other" aria-label="Other pages">
       <a href="{{ url_for('privacy') }}">Privacy Policy</a>
       <span aria-hidden="true">·</span>
       <a href="{{ url_for('terms') }}">Terms of Use</a>
+      <span aria-hidden="true">·</span>
+      <a href="{{ url_for('contact') }}">Contact</a>
     </nav>
   </article>
 </main>

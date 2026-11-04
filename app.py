@@ -550,6 +550,11 @@ def terms():
     return render_template("terms.html", **_legal_context())
 
 
+@app.route("/contact")
+def contact():
+    return render_template("contact.html", **{**_legal_context(), "updated": None})
+
+
 @app.route("/")
 def index():
     if "lawyer_id" in session:

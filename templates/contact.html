@@ -1,0 +1,45 @@
+{% extends "legal.html" %}
+{% block title %}Contact — LexDesk{% endblock %}
+{% block legal_class %} legal-plain{% endblock %}
+{% block legal_eyebrow %}Get in touch{% endblock %}
+{% block legal_title %}Contact us{% endblock %}
+
+{% block legal_body %}
+<p class="legal-lead">
+  A question about LexDesk, a problem with your account, or a privacy request?
+  Write to us and we'll reply as soon as we can.
+</p>
+
+<div class="contact-card">
+  {% if contact_email %}
+    <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+    <div>
+      <span class="contact-card-label">Email</span>
+      <a class="contact-card-email" href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+      {% if operator_name %}<span class="contact-card-note">LexDesk is run by {{ operator_name }}.</span>{% endif %}
+    </div>
+  {% else %}
+    <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+    <div>
+      <span class="contact-card-label">Email</span>
+      <span class="contact-card-note">Our contact address isn't published yet. Please check back soon.</span>
+    </div>
+  {% endif %}
+</div>
+
+<h2>What to include</h2>
+<ul>
+  <li>The <strong>email address of your LexDesk account</strong>, so we can find it. Never send your password.</li>
+  <li>What you were doing, what you expected, and what happened instead.</li>
+  <li>A screenshot if it helps, but please leave out your clients' names and documents.</li>
+</ul>
+
+<h2>Quick answers</h2>
+<ul>
+  <li><strong>Forgot your password?</strong> <a href="{{ url_for('forgot_password') }}">Reset it here</a>. The link is emailed to you.</li>
+  <li><strong>A reminder didn't arrive?</strong> Open the case and check the client's email address. If an email to that address failed, the case shows a warning. Ask the client to look in their spam folder too.</li>
+  <li><strong>Change your email, name or phone?</strong> Do it on your <a href="{{ url_for('profile') }}">Profile</a> page. To change your Bar Council number, contact us.</li>
+  <li><strong>Want a copy of your data, or to delete your account?</strong> Both are on your <a href="{{ url_for('profile') }}">Profile</a> page.</li>
+  <li><strong>Privacy question?</strong> Read the <a href="{{ url_for('privacy') }}">Privacy Policy</a>, or write to us.</li>
+</ul>
+{% endblock %}
