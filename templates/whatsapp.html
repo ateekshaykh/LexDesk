@@ -20,7 +20,7 @@
 
     {% if due %}
       {% for case in due %}
-      <div class="detail-row pending-row">
+      <div class="detail-row pending-row wa-row">
         <div>
           <div class="pending-title">{{ case.title }}</div>
           <div class="pending-meta">{{ case.client_name }} · {{ case.client_phone }}</div>
@@ -32,7 +32,7 @@
             {% else %}{{ (case.hours_away / 24) | round(1) }} days away{% endif %}
           </div>
         </div>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+        <div class="wa-actions">
           <a href="{{ case.link }}" target="_blank" rel="noopener noreferrer"
              class="btn-apple btn-primary-apple btn-sm">
             <i class="fa-brands fa-whatsapp"></i> Send on WhatsApp
@@ -60,13 +60,13 @@
       <span class="section-label-note">No WhatsApp link yet</span>
     </div>
     {% for case in attention %}
-    <div class="detail-row pending-row">
+    <div class="detail-row pending-row wa-row">
       <div>
         <div class="pending-title">{{ case.title }}</div>
         <div class="pending-meta">{{ case.client_name }} · {{ case.hearing_date }}</div>
         <div class="pending-meta">{{ case.reason }}</div>
       </div>
-      <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm">
+      <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm" style="white-space:nowrap;">
         <i class="fa-solid fa-pen"></i> Edit case
       </a>
     </div>

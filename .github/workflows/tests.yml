@@ -53,5 +53,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      # A real browser for the browser tests in tests/e2e.
+      - name: Install the test browser
+        run: python -m playwright install --with-deps chromium
+
       - name: Run tests
         run: python -m pytest -v

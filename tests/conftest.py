@@ -78,9 +78,9 @@ class Env:
         self.delivery_reports = []
 
 
-@pytest.fixture
-def env(A, monkeypatch):
-    e = Env()
+def database_patches(e):
+    """The in-memory stand-ins for the app's database functions, as {name: function}.
+    Shared by the env fixture and the browser tests / local preview."""
 
     def ordered():
         return sorted(e.cases, key=lambda c: (c["hearing_date"] or "9999", c["created_at"]))
@@ -118,7 +118,13 @@ def env(A, monkeypatch):
         "all_reminders":            lambda lid: [],
         "delete_lawyer_account":    lambda lid: e.deleted_accounts.append(lid) or True,
     }
-    for name, fn in patches.items():
+    return patches
+
+
+@pytest.fixture
+def env(A, monkeypatch):
+    e = Env()
+    for name, fn in database_patches(e).items():
         monkeypatch.setattr(A, name, fn)
     return e
 

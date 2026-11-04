@@ -256,6 +256,12 @@ createdb lexdesk_test
 TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/lexdesk_test python -m pytest
 ```
 
+**Browser tests** (`tests/e2e`) run the real app on a local port, with an in-memory database, in a real browser
+(Playwright): the landing page and theme toggle, sign-in, adding a case, the WhatsApp page, and phone-width checks
+(no sideways scrolling, thumb-sized buttons) on every main page. Install a browser once with
+`python -m playwright install chromium`, or use one you already have, for example Edge on Windows:
+`E2E_BROWSER_CHANNEL=msedge python -m pytest tests/e2e`. They are skipped when no browser is available.
+
 GitHub runs everything, including the database tests against a real PostgreSQL, on every push
 (`.github/workflows/tests.yml`). Turn on **Settings → Branches → Branch protection → Require status checks**
 if you want a failing run to block merging.
