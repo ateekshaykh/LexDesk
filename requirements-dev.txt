@@ -1,4 +1,4 @@
 # Everything needed to run the tests:  pip install -r requirements-dev.txt
 -r requirements.txt
 pytest==9.2.0
-playwright==1.64.1              # browser tests (tests/e2e); skipped when no browser is installed
+playwright==1.66.0              # browser tests (tests/e2e); skipped when no browser is installed

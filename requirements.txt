@@ -18,19 +18,19 @@ cryptography==50.0.2            # encrypts each lawyer's own Brevo API key at re
 
 # ── Pulled in by the above (pinned too, for a fully repeatable build) ────────
 blinker==1.9.0
-certifi==2026.10.23
-charset-normalizer==3.5.2
-click==8.5.0
-deprecated==3.0.0
-idna==3.20
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+deprecated==3.0.1
+idna==3.22
 itsdangerous==2.2.0
 jinja2==3.1.6
 limits==5.8.0
 markupsafe==3.0.4
 ordered-set==4.1.0
-packaging==26.3
+packaging==26.4
 tzlocal==5.4.5
 typing-extensions==4.16.0
 urllib3==2.8.0
 wrapt==2.5.2
-wtforms==3.3.1
+wtforms==3.3.2
