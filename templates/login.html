@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sign In — LexDesk{% endblock %}
+{% block title %}Sign in — LexDesk{% endblock %}
 
 {# No footer on the sign in / sign up pages #}
 {% block site_footer %}{% endblock %}
@@ -32,7 +32,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       <div class="form-group">
-        <label class="form-label" for="email">Email Address</label>
+        <label class="form-label" for="email">Email address</label>
         <input class="form-control-apple" type="email" id="email" name="email"
                placeholder="riya@lawfirm.in" autocomplete="username" inputmode="email"
                autocapitalize="none" spellcheck="false" required autofocus />
@@ -40,8 +40,11 @@
 
       <div class="form-group">
         <label class="form-label" for="password">Password</label>
-        <input class="form-control-apple" type="password" id="password" name="password"
-               placeholder="Your password" autocomplete="current-password" required />
+        <div class="pw-field">
+          <input class="form-control-apple" type="password" id="password" name="password"
+                 placeholder="Your password" autocomplete="current-password" required />
+          <button type="button" class="pw-toggle" data-toggle-password="password" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+        </div>
         <p class="field-hint" style="text-align:right;margin-top:6px;">
           <a href="{{ url_for('forgot_password') }}" class="link-apple">Forgot password?</a>
         </p>
@@ -54,15 +57,15 @@
       <p class="field-hint" style="margin-top:4px;">Leave this off on a shared computer.</p>
 
       <button type="submit" class="btn-apple btn-primary-apple mt-2">
-        Sign In →
+        Sign in
       </button>
 
     </form>
 
-    <div class="auth-divider"><span>New lawyer?</span></div>
+    <div class="auth-divider"><span>New to LexDesk?</span></div>
 
     <div class="text-center">
-      <a href="{{ url_for('register') }}" class="link-apple">Create a new LexDesk account</a>
+      <a href="{{ url_for('register') }}" class="btn-apple btn-secondary-apple btn-block">Create an account</a>
     </div>
 
   </div>

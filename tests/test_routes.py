@@ -387,3 +387,105 @@ def test_cause_list_count_matches_what_is_listed(client, env):
     html = client.get("/export/cause-list").data.decode()
     assert "1 hearing" in html and "2 hearings" not in html
 
+
+
+# ── "today" view, readable dates and the update-hearing step ──────────────────
+
+def _today(A):
+    return A.local_now().strftime("%Y-%m-%d")
+
+
+def test_dashboard_lists_todays_hearings_first(A, client, env):
+    env.cases = [make_case(1, title="Heard today", hearing_date=_today(A), hearing_time="14:00"),
+                 make_case(2, title="Later case", hearing_date="2099-01-01")]
+    html = client.get("/dashboard").data.decode()
+    assert "Today in court" in html and "2:00 pm" in html
+    assert html.index("Heard today") < html.index("Later case")
+    assert "1 hearing today" in html
+
+
+def test_dashboard_flags_cases_whose_hearing_date_has_passed(client, env):
+    env.cases = [make_case(1, title="Stale", hearing_date="2020-01-01"),
+                 make_case(2, title="Done", hearing_date="2020-01-01", status="Closed")]
+    html = client.get("/dashboard").data.decode()
+    assert "1 case needs a new hearing date" in html and "Set next date" in html
+    assert "Done</a>" in html and html.count("Set next date") == 1      # closed cases are not nagged about
+
+
+def test_first_visit_shows_three_steps_instead_of_an_empty_list(client, env):
+    env.cases = []
+    html = client.get("/dashboard").data.decode()
+    assert "Let's add your first case" in html and "Add your first case" in html
+
+
+def test_court_number_label_is_not_doubled(client, env):
+    env.cases = [make_case(1, court_number="Court no. 7"), make_case(2, court_number="4")]
+    html = client.get("/dashboard").data.decode()
+    assert "Court no. 7" in html and "Court No. Court no. 7" not in html
+    assert "Court No. 4" in html
+
+
+def test_update_hearing_saves_the_date_and_logs_it(A, client, env, monkeypatch):
+    env.cases = [make_case(1, hearing_date="2026-10-19", hearing_time="11:00")]
+    saved = []
+    monkeypatch.setattr(A, "update_case", lambda updated, lid: saved.append(updated) or True)
+    r = client.post("/cases/c1/hearing", data={"hearing_date": "2026-12-30", "hearing_time": "14:30",
+                                               "note": "Adjourned, witness absent"})
+    assert r.status_code == 302 and "/cases/c1" in r.headers["Location"]
+    assert saved[0]["hearing_date"] == "2026-12-30" and saved[0]["hearing_time"] == "14:30"
+    assert saved[0]["prev_hearing_date"] == "2026-10-19"
+    assert env.events[-1] == ("c1", "note", "Adjourned, witness absent")
+    assert {k for _, k, _ in env.events} == {"hearing", "note"}
+
+
+@pytest.mark.parametrize("form", [
+    {"hearing_date": ""}, {"hearing_date": "tomorrow"}, {"hearing_date": "2026-13-45"},
+    {"hearing_date": "2026-12-30", "hearing_time": "25:99"},
+    {"hearing_date": "2026-12-30", "note": "x" * 1001},
+])
+def test_update_hearing_refuses_bad_input(A, client, env, monkeypatch, form):
+    env.cases = [make_case(1)]
+    saved = []
+    monkeypatch.setattr(A, "update_case", lambda updated, lid: saved.append(updated) or True)
+    r = client.post("/cases/c1/hearing", data=form)
+    assert r.status_code == 302 and saved == [] and env.events == []
+
+
+def test_update_hearing_on_a_missing_case_goes_back_to_the_dashboard(client, env):
+    env.cases = []
+    r = client.post("/cases/nope/hearing", data={"hearing_date": "2026-12-30"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/dashboard")
+
+
+def test_update_hearing_needs_login(anon):
+    r = anon.post("/cases/c1/hearing", data={"hearing_date": "2026-12-30"})
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_case_page_shows_readable_dates_and_the_update_form(client, env):
+    env.cases = [make_case(1, hearing_date="2020-01-05", hearing_time="09:05")]
+    html = client.get("/cases/c1").data.decode()
+    assert "Sun, 5 Jan 2020 at 9:05 am" in html
+    assert 'id="update-hearing"' in html and "This date has passed" in html
+    assert "ID: c1" not in html
+
+
+@pytest.fixture
+def reminders_page(A, env, monkeypatch):
+    """The reminder settings and log need a few more stand-ins than the other routes."""
+    from e2e import fakes
+    for name, fn in fakes.extra_patches(env).items():
+        monkeypatch.setattr(A, name, fn)
+
+
+def test_reminders_page_speaks_plainly(client, env, reminders_page):
+    html = client.get("/reminders").data.decode()
+    assert "Advanced" in html and "Conditions Checked" not in html and ">C1<" not in html
+    assert "Dry Run" not in html
+
+
+def test_unverified_account_sees_a_slim_bar_and_reminders_on_hold(client, env, reminders_page):
+    env.lawyer["email_verified_at"] = None
+    html = client.get("/reminders").data.decode()
+    assert "Reminders are off until you verify your email" in html
+    assert "Reminders are on hold" in html and "pulse-amber" in html

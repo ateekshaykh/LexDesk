@@ -1,203 +1,243 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — LexDesk{% endblock %}
+{% block title %}Your cases — LexDesk{% endblock %}
 
 {% block content %}
 <div class="page-wrapper">
 
   <!-- Header -->
-  <h1 class="page-title">Good day, {{ lawyer.name | first_name }}.</h1><br>
-  <p class="page-subtitle" style="margin-top:-1.5rem;">Here's an overview of your practice.</p>
+  <div class="dash-hello">
+    <h1 class="page-title">{{ greeting }}, {{ lawyer.name | first_name }}.</h1>
+    <p class="page-subtitle">
+      {{ today_long }}
+      {% if total %}· {% if today_cases %}{{ today_cases | length }} hearing{{ '' if today_cases | length == 1 else 's' }} today{% else %}no hearings today{% endif %}{% endif %}
+    </p>
+  </div>
 
-  <!-- Stats Row -->
-  <div class="stats-row">
+  {% if not total %}
+  <!-- First visit: three plain steps instead of an empty table -->
+  <section class="start-card" aria-labelledby="start-title">
+    <h2 id="start-title" class="start-title">Let's add your first case</h2>
+    <p class="start-lead">It takes about a minute. LexDesk then keeps the dates and reminds your client.</p>
+    <ol class="start-steps">
+      <li>
+        <span class="start-num" aria-hidden="true">1</span>
+        <div><strong>Add a case</strong>
+          <span>The title, court, your client's name and phone, and the next hearing date.</span></div>
+      </li>
+      <li>
+        <span class="start-num" aria-hidden="true">2</span>
+        <div><strong>Add your client's email</strong>
+          <span>This is what lets LexDesk email them before each hearing. You can add it now or later from the case.</span></div>
+      </li>
+      <li>
+        <span class="start-num" aria-hidden="true">3</span>
+        <div><strong>Send a reminder</strong>
+          <span>Emails go out on their own, once you have verified your email. For WhatsApp, open Reminders and tap Send.</span></div>
+      </li>
+    </ol>
+    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-lg"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add your first case</a>
+  </section>
+  {% else %}
+
+  <!-- Today in court -->
+  <section class="today-card" aria-labelledby="today-title">
+    <h2 id="today-title" class="today-title"><i class="fa-solid fa-gavel" aria-hidden="true"></i> Today in court</h2>
+    {% if today_cases %}
+      {% for c in today_cases %}
+      <div class="today-row">
+        <div class="today-time">{% if c.hearing_time %}{{ c.hearing_time | human_time }}{% else %}<small>Time not set</small>{% endif %}</div>
+        <div class="today-what">
+          <a href="{{ url_for('view_case', case_id=c.id) }}" class="case-title-link">{{ c.title }}</a>
+          <span class="fact-sub">Client: {{ c.client_name }} · {{ c.court_name }}{% if c.court_number %} · {{ c.court_number | court_no }}{% endif %}</span>
+        </div>
+        <div class="today-actions">
+          <div class="today-status">
+          {% if c.reminder_sent %}
+            <span class="pill pill-ok"><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i> Client emailed</span>
+          {% elif c.whatsapp_ok and c.whatsapp_sent_for == c.hearing_date %}
+            <span class="pill pill-ok"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Reminded on WhatsApp</span>
+          {% elif c.whatsapp_ok %}
+            <a href="{{ url_for('whatsapp_reminders') }}" class="btn-apple btn-wa btn-sm"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Send on WhatsApp</a>
+          {% endif %}
+          </div>
+          <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn-apple btn-secondary-apple btn-sm">Update hearing</a>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="today-empty">Nothing in court today.</p>
+    {% endif %}
+  </section>
+
+  {% if lapsed_cases %}
+  <!-- Hearing date has passed: the next date still needs recording -->
+  <section class="lapsed-card" aria-labelledby="lapsed-title">
+    <h2 id="lapsed-title" class="today-title"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i>
+      {{ lapsed_total }} case{{ '' if lapsed_total == 1 else 's' }} need{{ 's' if lapsed_total == 1 else '' }} a new hearing date</h2>
+    <p class="lapsed-lead">The last date has passed. Set the next one so your client is reminded.</p>
+    {% for c in lapsed_cases %}
+    <div class="lapsed-row">
+      <div class="today-what">
+        <a href="{{ url_for('view_case', case_id=c.id) }}" class="case-title-link">{{ c.title }}</a>
+        <span class="fact-sub">Last hearing {{ c.hearing_date | human_date }} · {{ c.hearing_date | when_label }}</span>
+      </div>
+      <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn-apple btn-secondary-apple btn-sm">Set next date</a>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <!-- Numbers at a glance -->
+  <div class="stats-row stats-compact">
     <div class="stat-card">
-      <div class="stat-icon"><i class="fa-solid fa-folder-open"></i></div>
       <div class="stat-label">Total Cases</div>
       <div class="stat-value">{{ total }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-green"><i class="fa-solid fa-gavel"></i></div>
       <div class="stat-label">Active Cases</div>
       <div class="stat-value">{{ active }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
       <div class="stat-label">Upcoming Hearings</div>
       <div class="stat-value">{{ upcoming }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-orange"><i class="fa-solid fa-circle-check"></i></div>
       <div class="stat-label">Closed Cases</div>
       <div class="stat-value">{{ closed }}</div>
     </div>
     <div class="stat-card stat-card-link" data-href="{{ url_for('reminders_dashboard') }}">
-      <div class="stat-icon stat-blue"><i class="fa-solid fa-envelope"></i></div>
       <div class="stat-label">Reminders Sent</div>
-      <div class="stat-value stat-blue">{{ reminders_sent }}</div>
+      <div class="stat-value">{{ reminders_sent }}</div>
     </div>
   </div>
 
-  <!-- Cases Table Header -->
+  <!-- All cases -->
   <div class="dash-table-header">
-    <h2 class="dash-table-title">All Cases</h2>
-    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-sm">
-      + Add New Case
-    </a>
+    <h2 class="dash-table-title">All cases</h2>
+    <details class="more-menu export-menu">
+      <summary class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</summary>
+      <div class="more-menu-list">
+        <a href="{{ url_for('export_cases_csv', **base_args) }}"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Spreadsheet (CSV){% if base_args %} — filtered{% endif %}</a>
+        <a href="{{ url_for('export_cause_list', **base_args) }}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Cause list (PDF){% if base_args %} — filtered{% endif %}</a>
+      </div>
+    </details>
   </div>
 
-  {% if total %}
-  <!-- Search, filter, sort -->
+  <!-- Search and filter -->
   <form method="get" action="{{ url_for('dashboard') }}" class="dash-toolbar" id="case-filters">
     <div class="dash-search">
-      <i class="fa-solid fa-magnifying-glass"></i>
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       <input type="search" name="q" id="case-search" class="form-control-apple"
-             placeholder="Search cases" value="{{ filters.q }}"
+             placeholder="Search by case, client, court or phone" value="{{ filters.q }}"
              aria-label="Search cases" autocomplete="off" />
     </div>
-    <select name="status" class="form-control-apple dash-status js-auto-submit" aria-label="Filter by status">
-      <option value="">All statuses</option>
+    {% if filters.status %}<input type="hidden" name="status" value="{{ filters.status }}" />{% endif %}
+    <button type="submit" class="btn-apple btn-primary-apple btn-sm" id="search-btn">Search</button>
+
+    <div class="chip-row" role="group" aria-label="Filter by status">
+      {% set all_args = dict(base_args) %}{% set _ = all_args.pop('status', None) %}
+      <a href="{{ url_for('dashboard', **all_args) }}" class="chip {% if not filters.status %}on{% endif %}"
+         {% if not filters.status %}aria-current="true"{% endif %}>All</a>
       {% for s in statuses %}
-      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+      <a href="{{ url_for('dashboard', **dict(base_args, status=s)) }}"
+         class="chip {% if filters.status == s %}on{% endif %}"
+         {% if filters.status == s %}aria-current="true"{% endif %}>{{ s }}</a>
       {% endfor %}
-    </select>
-    <select name="court" class="form-control-apple dash-status js-auto-submit" aria-label="Filter by court">
-      <option value="">All courts</option>
-      {% for c in courts %}
-      <option value="{{ c }}" {% if filters.court == c %}selected{% endif %}>{{ c }}</option>
-      {% endfor %}
-    </select>
-    <select name="sort" class="form-control-apple dash-status js-auto-submit" aria-label="Sort cases">
-      {% for key, label in sorts.items() %}
-      <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <button type="submit" class="btn-apple btn-primary-apple btn-sm">Search</button>
-    {% if base_args or filters.sort != 'hearing_asc' %}
-    <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple btn-sm">Clear</a>
-    {% endif %}
-  </form>
-  <div class="dash-count-row">
-    <p class="dash-count" aria-live="polite">
-      {% if matching %}
-        Showing {{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + cases | length }}
-        of {{ matching }}{% if matching != total %} matching{% endif %} cases
-      {% else %}
-        No matching cases
+      <details class="more-menu filter-menu" {% if filters.court or filters.sort != 'hearing_asc' %}open{% endif %}>
+        <summary class="chip"><i class="fa-solid fa-sliders" aria-hidden="true"></i> More filters</summary>
+        <div class="more-menu-list more-menu-form">
+          <label class="form-label" for="court-filter">Court</label>
+          <select name="court" id="court-filter" class="form-control-apple js-auto-submit">
+            <option value="">All courts</option>
+            {% for c in courts %}
+            <option value="{{ c }}" {% if filters.court == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+          <label class="form-label" for="sort-filter">Sort by</label>
+          <select name="sort" id="sort-filter" class="form-control-apple js-auto-submit">
+            {% for key, label in sorts.items() %}
+            <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </details>
+      {% if base_args or filters.sort != 'hearing_asc' %}
+      <a href="{{ url_for('dashboard') }}" class="chip chip-clear"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Clear all</a>
       {% endif %}
-    </p>
-    <div class="dash-export">
-      <span class="dash-export-label">Export{% if base_args %} (filtered){% endif %}:</span>
-      <a href="{{ url_for('export_cases_csv', **base_args) }}" class="dash-export-link">
-        <i class="fa-solid fa-file-csv"></i> CSV</a>
-      <a href="{{ url_for('export_cause_list', **base_args) }}" class="dash-export-link" target="_blank" rel="noopener">
-        <i class="fa-solid fa-file-pdf"></i> Cause list (PDF)</a>
     </div>
-  </div>
-  {% endif %}
+  </form>
+  <p class="dash-count" aria-live="polite">
+    {% if matching %}
+      Showing {{ (page - 1) * page_size + 1 }}–{{ (page - 1) * page_size + cases | length }}
+      of {{ matching }}{% if matching != total %} matching{% endif %} cases
+    {% else %}
+      No matching cases
+    {% endif %}
+  </p>
 
   {% if cases %}
   <div class="case-grid" id="case-grid">
+    <div class="case-grid-head" aria-hidden="true">
+      <span>Case and client</span><span>Court</span><span>Next hearing</span><span>Status</span><span></span>
+    </div>
     {% for case in cases %}
     {% set doc_count = doc_counts.get(case.id, 0) %}
-    <article class="case-card"
-             data-status="{{ case.status | lower }}">
+    <article class="case-card" data-status="{{ case.status | lower }}">
 
-      <header class="case-card-head">
-        <h3 class="case-card-title">
-          <a href="{{ url_for('view_case', case_id=case.id) }}" class="case-title-link">{{ case.title }}</a>
-        </h3>
+      <div class="cr-main">
+        <a href="{{ url_for('view_case', case_id=case.id) }}" class="case-title-link cr-title">{{ case.title }}</a>
+        <span class="fact-sub">Client: {{ case.client_name }}{% if case.client_phone %} · {{ case.client_phone }}{% endif %}</span>
+        {% if email_problems.get(case.id) %}
+        <a href="{{ url_for('view_case', case_id=case.id) }}" class="email-flag"
+           title="{{ email_problem_text.get(email_problems[case.id].event, '') }}">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Client email failed
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="cr-court" data-label="Court">
+        <span class="fact-main">{{ case.court_name }}</span>
+        {% if case.court_number %}<span class="fact-sub">{{ case.court_number | court_no }}</span>{% endif %}
+      </div>
+
+      <div class="cr-when" data-label="Next hearing">
+        {% if case.hearing_date %}
+          {% if case.hearing_date < today_str and case.status != 'Closed' %}
+            <span class="date-overdue">{{ case.hearing_date | human_date }}</span>
+            <span class="fact-sub date-overdue-note">Date has passed · set the next one</span>
+          {% elif case.hearing_date == today_str %}
+            <span class="date-today">Today</span>
+            <span class="fact-sub">{% if case.hearing_time %}{{ case.hearing_time | human_time }}{% endif %}</span>
+          {% else %}
+            <span class="fact-main">{{ case.hearing_date | human_date }}</span>
+            <span class="fact-sub">{{ case.hearing_date | when_label }}{% if case.hearing_time %} · {{ case.hearing_time | human_time }}{% endif %}</span>
+          {% endif %}
+        {% else %}
+          <span class="fact-none">No date set</span>
+        {% endif %}
+      </div>
+
+      <div class="cr-status" data-label="Status">
         <span class="status-badge status-{{ case.status | lower }}">{{ case.status }}</span>
-      </header>
-      {% if email_problems.get(case.id) %}
-      <a href="{{ url_for('view_case', case_id=case.id) }}" class="email-flag"
-         title="{{ email_problem_text.get(email_problems[case.id].event, '') }}">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Client email failed
-      </a>
-      {% endif %}
+        {% if case.get('stage') %}<span class="stage-pill stage-pill-sm">{{ case.stage }}</span>{% endif %}
+      </div>
 
-      <dl class="case-facts">
-        <div class="case-fact">
-          <dt>Client</dt>
-          <dd>
-            <span class="fact-main">{{ case.client_name }}</span>
-            {% if case.client_phone %}<span class="fact-sub">{{ case.client_phone }}</span>{% endif %}
-          </dd>
-        </div>
-
-        <div class="case-fact">
-          <dt>Court</dt>
-          <dd>
-            <span class="fact-main">{{ case.court_name }}</span>
-            {% if case.court_number %}<span class="fact-sub">Court No. {{ case.court_number }}</span>{% endif %}
-          </dd>
-        </div>
-
-        <div class="case-fact">
-          <dt>Hearing</dt>
-          <dd>
-            {% if case.hearing_date %}
-              {% if case.hearing_date < today_str %}
-                <span class="date-overdue">{{ case.hearing_date }}</span>
-              {% elif case.hearing_date == today_str %}
-                <span class="date-today">Today</span>
-              {% else %}
-                <span class="fact-inline">{{ case.hearing_date }}</span>
-              {% endif %}
-              {% if case.hearing_time %}<span class="fact-time"> · {{ case.hearing_time }}</span>{% endif %}
-            {% else %}
-              <span class="fact-none">—</span>
-            {% endif %}
-          </dd>
-        </div>
-
-        {% if case.get('prev_hearing_date') %}
-        <div class="case-fact">
-          <dt>Previous</dt>
-          <dd><span class="fact-sub-inline">{{ case.prev_hearing_date }}</span></dd>
-        </div>
-        {% endif %}
-
-        {% if case.get('stage') %}
-        <div class="case-fact">
-          <dt>Stage</dt>
-          <dd><span class="stage-pill stage-pill-sm">{{ case.stage }}</span></dd>
-        </div>
-        {% endif %}
-
-        <div class="case-fact">
-          <dt>Documents</dt>
-          <dd>
-            <a href="{{ url_for('case_documents', case_id=case.id) }}"
-               class="doc-count-badge {% if doc_count == 0 %}doc-count-empty{% endif %}"
-               title="{% if doc_count == 0 %}Upload documents{% else %}{{ doc_count }} document(s) — click to manage{% endif %}">
-              <i class="fa-solid fa-paperclip"></i> {{ doc_count }}
-            </a>
-          </dd>
-        </div>
-
-        {% if case.remarks %}
-        <div class="case-fact">
-          <dt>Remarks</dt>
-          <dd><span class="case-remarks" title="{{ case.remarks | e }}">{{ case.remarks }}</span></dd>
-        </div>
-        {% endif %}
-      </dl>
-
-      <footer class="case-card-actions">
-        <a href="{{ url_for('view_case', case_id=case.id) }}"
-           class="action-btn" title="View Case" aria-label="View case"><i class="fa-solid fa-eye"></i></a>
-        <a href="{{ url_for('case_documents', case_id=case.id) }}"
-           class="action-btn" title="Upload / View Documents" aria-label="Documents"><i class="fa-solid fa-paperclip"></i></a>
-        <a href="{{ url_for('edit_case', case_id=case.id) }}"
-           class="action-btn" title="Edit Case" aria-label="Edit case"><i class="fa-solid fa-pen"></i></a>
-        <button type="button"
-                class="action-btn danger js-delete-btn"
-                title="Delete Case" aria-label="Delete case"
-                data-url="{{ url_for('delete_case', case_id=case.id) }}"
-                data-title="{{ case.title | e }}">
-          <i class="fa-solid fa-trash"></i>
-        </button>
-      </footer>
+      <div class="cr-actions">
+        <a href="{{ url_for('view_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm">Open</a>
+        <details class="more-menu row-menu">
+          <summary class="action-btn" aria-label="More actions for {{ case.title }}" title="More actions"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+          <div class="more-menu-list">
+            <a href="{{ url_for('case_documents', case_id=case.id) }}"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Documents ({{ doc_count }})</a>
+            <a href="{{ url_for('edit_case', case_id=case.id) }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit case</a>
+            <form method="POST" action="{{ url_for('delete_case', case_id=case.id) }}"
+                  data-confirm="Delete “{{ case.title }}”? Its documents and history are deleted with it. This cannot be undone."
+                  data-confirm-title="Delete this case?" data-confirm-ok="Delete case" data-confirm-danger>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="more-menu-danger"><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete case</button>
+            </form>
+          </div>
+        </details>
+      </div>
     </article>
     {% endfor %}
   </div>
@@ -213,26 +253,16 @@
     {% else %}<span class="pager-btn pager-disabled">Next &rarr;</span>{% endif %}
   </nav>
   {% endif %}
-  {% elif total %}
+  {% else %}
   <div class="empty-state">
     <div class="empty-state-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
     <h3 class="empty-state-title">No matching cases</h3>
     <p class="empty-state-text">Nothing matches your search or filter. Try different words, or clear the filters to see all your cases.</p>
-  </div>
-  {% else %}
-  <div class="empty-state">
-    <div class="empty-state-icon"><i class="fa-solid fa-folder-open"></i></div>
-    <h3 class="empty-state-title">No cases yet</h3>
-    <p class="empty-state-text">Add your first case to keep its court dates and documents in one place, and email your client before each hearing.</p>
-    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-sm">+ Add your first case</a>
+    <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple btn-sm">Clear all filters</a>
   </div>
   {% endif %}
 
-  <!-- Hidden delete form — shared, action set by JS -->
-  <form id="delete-form" method="POST" style="display:none;">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-  </form>
-
+  {% endif %}
 </div>
 {% endblock %}
 
@@ -245,22 +275,50 @@
     });
   });
 
-  // Delete — read URL and title from data attributes, never from inline JS strings
-  document.querySelectorAll('.js-delete-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var url   = btn.getAttribute('data-url');
-      var title = btn.getAttribute('data-title');
-      if (confirm('Delete case "' + title + '"?\nThis cannot be undone.')) {
-        var form = document.getElementById('delete-form');
-        form.action = url;
-        form.submit();
+  // Live search: results update a moment after you stop typing (Enter still works too)
+  (function () {
+    var form = document.getElementById('case-filters');
+    var box = document.getElementById('case-search');
+    var btn = document.getElementById('search-btn');
+    if (!form || !box) return;
+    btn.hidden = true;                                   // not needed once search is live
+    try {
+      if (sessionStorage.getItem('lexdesk-search-focus')) {   // keep typing after the page refreshes
+        sessionStorage.removeItem('lexdesk-search-focus');
+        box.focus(); box.setSelectionRange(box.value.length, box.value.length);
       }
+    } catch (e) {}
+    var last = box.value, timer = null;
+    box.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (box.value === last) return;
+        last = box.value;
+        try { sessionStorage.setItem('lexdesk-search-focus', '1'); } catch (e) {}
+        form.submit();
+      }, 450);
     });
-  });
+  })();
 
-  // Dropdowns apply immediately; the search box applies on Enter / Search
+  // Dropdowns apply immediately
   document.querySelectorAll('.js-auto-submit').forEach(function (el) {
     el.addEventListener('change', function () { el.form.submit(); });
+  });
+
+  // Small menus (row actions, export, more filters): one open at a time,
+  // closed by a click elsewhere or Esc
+  var menus = document.querySelectorAll('details.more-menu');
+  document.addEventListener('click', function (e) {
+    menus.forEach(function (m) { if (!m.contains(e.target) && !m.classList.contains('filter-menu')) m.removeAttribute('open'); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') menus.forEach(function (m) { if (!m.classList.contains('filter-menu')) m.removeAttribute('open'); });
+  });
+  menus.forEach(function (m) {
+    m.addEventListener('toggle', function () {
+      if (!m.open || m.classList.contains('filter-menu')) return;
+      menus.forEach(function (o) { if (o !== m && !o.classList.contains('filter-menu')) o.removeAttribute('open'); });
+    });
   });
 </script>
 {% endblock %}

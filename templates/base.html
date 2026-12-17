@@ -37,7 +37,7 @@
   <!-- ── Navbar ──────────────────────────────────────────────────────────── -->
   {% if session.get('lawyer_id') %}
   <nav class="navbar-apple">
-    <a href="{{ url_for('dashboard') }}" class="nav-brand">
+    <a href="{{ url_for('dashboard') }}" class="nav-brand" aria-label="LexDesk, your cases">
       <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="26" height="26" />
       <span class="nav-brand-text">Lex<span>Desk</span></span>
     </a>
@@ -53,38 +53,45 @@
 
       <div class="nav-links">
         <a href="{{ url_for('dashboard') }}"
-           class="nav-link-item {% if request.endpoint == 'dashboard' %}active{% endif %}"
-           title="Dashboard">
-          <i class="fa-solid fa-house" aria-hidden="true"></i> <span class="nav-label">Dashboard</span>
+           class="nav-link-item {% if request.endpoint in ('dashboard', 'view_case', 'edit_case', 'add_case', 'case_documents') %}active{% endif %}"
+           title="Your cases">
+          <i class="fa-solid fa-briefcase" aria-hidden="true"></i> <span class="nav-label">Cases</span>
         </a>
         <a href="{{ url_for('reminders_dashboard') }}"
            class="nav-link-item {% if request.endpoint in ('reminders_dashboard', 'whatsapp_reminders') %}active{% endif %}"
            title="Reminders">
           <i class="fa-solid fa-bell" aria-hidden="true"></i> <span class="nav-label">Reminders</span>
         </a>
+        <button type="button" class="nav-link-item" data-howto-open title="How to use LexDesk"
+                aria-haspopup="dialog" aria-controls="howto-modal">
+          <i class="fa-solid fa-circle-question" aria-hidden="true"></i> <span class="nav-label">Help</span>
+        </button>
       </div>
 
       <div class="nav-actions">
-        <!-- Dark / Light mode toggle -->
-        <button class="theme-toggle" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
-          <span class="icon-moon"><i class="fa-solid fa-moon"></i></span>
-          <span class="icon-sun"><i class="fa-solid fa-sun"></i></span>
-        </button>
+        <a href="{{ url_for('add_case') }}" class="nav-add" title="Add a new case">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i><span class="nav-add-label">Add case</span>
+        </a>
 
-        <!-- Avatar — click to open Profile / Logout -->
+        <!-- Avatar — click to open Profile / Dark mode / Logout -->
         <div class="nav-avatar-wrap">
           <button type="button" class="nav-avatar" id="avatar-btn"
-                  title="{{ session.lawyer }}" aria-haspopup="true" aria-expanded="false">
+                  title="{{ session.lawyer }}" aria-label="Your account menu" aria-haspopup="true" aria-expanded="false">
             {{ session.lawyer | initial }}
           </button>
           <div class="nav-avatar-menu" id="avatar-menu">
             <a href="{{ url_for('profile') }}" class="nav-avatar-menu-item">
               <i class="fa-solid fa-user"></i> Profile
             </a>
+            <button type="button" class="nav-avatar-menu-item theme-toggle-item" id="theme-toggle"
+                    aria-label="Switch between light and dark">
+              <span class="icon-moon"><i class="fa-solid fa-moon"></i> Dark mode</span>
+              <span class="icon-sun"><i class="fa-solid fa-sun"></i> Light mode</span>
+            </button>
             <form method="POST" action="{{ url_for('logout') }}" class="nav-avatar-menu-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <button type="submit" class="nav-avatar-menu-item">
-                <i class="fa-solid fa-right-from-bracket"></i> Logout
+                <i class="fa-solid fa-right-from-bracket"></i> Log out
               </button>
             </form>
           </div>
@@ -94,18 +101,16 @@
   </nav>
   {% endif %}
 
-  <!-- ── Verify-your-email banner (signed-in, unverified accounts only) ──── -->
+  <!-- ── Verify-your-email bar (signed-in, unverified accounts only) ─────── -->
   {% if email_unverified %}
-  <div style="max-width:1100px;margin:1rem auto 0;padding:0 1.5rem;">
-    <div class="verify-banner" role="status">
-      <div class="verify-banner-text">
-        <i class="fa-solid fa-envelope" aria-hidden="true"></i>
-        <span><strong>Verify your email to turn on reminders.</strong>
-          We sent a link to {{ email_unverified_address }}.</span>
-      </div>
+  <div class="verify-bar-wrap">
+    <div class="verify-bar" role="status">
+      <span class="verify-bar-text"><i class="fa-solid fa-envelope" aria-hidden="true"></i>
+        <span><strong>Reminders are off until you verify your email.</strong>
+        <span class="verify-bar-addr">We sent a link to {{ email_unverified_address }}.</span></span></span>
       <form method="POST" action="{{ url_for('resend_verification') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        <button type="submit" class="btn-apple btn-secondary-apple btn-sm">Resend email</button>
+        <button type="submit" class="verify-bar-btn">Resend email</button>
       </form>
     </div>
   </div>
@@ -147,8 +152,9 @@
       </button>
     </div>
   </footer>
+  {% endblock %}
 
-  <!-- ── How to use (opens from the footer) ──────────────────────────────── -->
+  <!-- ── How to use (opens from the Help link or the footer) ──────────────────────────────── -->
   <dialog id="howto-modal" class="modal" aria-labelledby="howto-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -166,7 +172,7 @@
           </li>
           <li>
             <strong>Add a case</strong>
-            <span>On the dashboard choose <em>+ Add New Case</em>. A title, the client's name and phone, and the court are required. Add the hearing date and time, status and stage so the case is tracked.</span>
+            <span>Choose <em>Add case</em> at the top of any page. A title, the client's name and phone, and the court are required. Add the hearing date and time, status and stage so the case is tracked.</span>
           </li>
           <li>
             <strong>Add the client's email</strong>
@@ -174,7 +180,7 @@
           </li>
           <li>
             <strong>Find and manage cases</strong>
-            <span>The dashboard shows every case. Search by title, client, court or phone, filter by status, and use the buttons on each row to view, attach documents, edit or delete.</span>
+            <span>The <em>Cases</em> page shows today's hearings first, then every case. Search by title, client, court or phone, filter by status, and use <em>Open</em> on a row to see the case. After a hearing, use <em>Update hearing</em> on the case to set the next date.</span>
           </li>
           <li>
             <strong>Attach documents</strong>
@@ -186,11 +192,11 @@
           </li>
           <li>
             <strong>Let reminders go out</strong>
-            <span>Clients of active cases with a hearing date are emailed before the hearing, by default 24 hours ahead. On the <em>Reminders</em> page you can change the timing, run a <em>Dry Run</em> to preview, or pause the service.</span>
+            <span>Clients of active cases with a hearing date are emailed before the hearing, by default 24 hours ahead. On the <em>Reminders</em> page you can change the timing or pause the service. Test runs and email settings are under <em>Advanced</em>.</span>
           </li>
           <li>
             <strong>Look after your account</strong>
-            <span>Open your profile (your initial, top right) to edit your details, change your password or sign out of all devices. The moon and sun button switches between light and dark.</span>
+            <span>Open the menu with your initial (top right) to reach your profile, switch between light and dark, or log out. Your profile has your details, password and a copy of your data.</span>
           </li>
         </ol>
       </div>
@@ -205,13 +211,15 @@
   <script nonce="{{ csp_nonce }}">
     (function () {
       var dialog = document.getElementById('howto-modal');
-      var opener = document.getElementById('howto-open');
-      if (!dialog || !opener) return;
+      var openers = document.querySelectorAll('#howto-open, [data-howto-open]');
+      if (!dialog || !openers.length) return;
 
-      opener.addEventListener('click', function () {
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();                      // centred, focus trapped, Esc closes
-        }
+      openers.forEach(function (opener) {
+        opener.addEventListener('click', function () {
+          if (typeof dialog.showModal === 'function') {
+            dialog.showModal();                    // centred, focus trapped, Esc closes
+          }
+        });
       });
       dialog.addEventListener('click', function (e) {
         // A click on the dimmed area outside the card lands on the dialog itself
@@ -236,15 +244,59 @@
       el.querySelector('.nav-date-short').textContent = d + ' ' + m;
     })();
   </script>
-  {% endblock %}
+
+  <!-- ── Confirm dialog (replaces the browser's grey pop-up) ──────────────── -->
+  <dialog id="confirm-modal" class="modal modal-sm" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <div class="modal-head"><h2 id="confirm-title">Please confirm</h2></div>
+      <div class="modal-body"><p id="confirm-text" class="confirm-text"></p></div>
+      <div class="modal-foot confirm-foot">
+        <button type="button" class="btn-apple btn-secondary-apple" data-confirm-cancel>Cancel</button>
+        <button type="button" class="btn-apple btn-primary-apple" id="confirm-ok" data-confirm-ok>Continue</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- ── Confirm prompts, click-through and back buttons (no inline handlers) ── -->
   <script nonce="{{ csp_nonce }}">
     (function () {
+      var dlg = document.getElementById('confirm-modal');
+      var pending = null;
+
+      function ask(form, submitter) {
+        var msg = form.getAttribute('data-confirm');
+        if (!dlg || typeof dlg.showModal !== 'function') {       // very old browser: fall back
+          if (window.confirm(msg)) { form.setAttribute('data-confirmed', '1'); form.requestSubmit ? form.requestSubmit(submitter || undefined) : form.submit(); }
+          return;
+        }
+        pending = { form: form, submitter: submitter };
+        document.getElementById('confirm-title').textContent = form.getAttribute('data-confirm-title') || 'Please confirm';
+        document.getElementById('confirm-text').textContent = msg;
+        var ok = document.getElementById('confirm-ok');
+        ok.textContent = form.getAttribute('data-confirm-ok') || 'Continue';
+        ok.className = 'btn-apple ' + (form.hasAttribute('data-confirm-danger') ? 'btn-danger-apple' : 'btn-primary-apple');
+        dlg.showModal();
+        document.querySelector('[data-confirm-cancel]').focus();  // the safe choice is the default
+      }
+
       document.addEventListener('submit', function (e) {
-        var msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
-        if (msg && !window.confirm(msg)) e.preventDefault();
+        var form = e.target;
+        if (!form.getAttribute || !form.getAttribute('data-confirm')) return;
+        if (form.getAttribute('data-confirmed') === '1') { form.removeAttribute('data-confirmed'); return; }
+        e.preventDefault();
+        ask(form, e.submitter);
       });
+
+      if (dlg) {
+        dlg.addEventListener('click', function (e) {
+          if (e.target === dlg || e.target.closest('[data-confirm-cancel]')) { pending = null; dlg.close(); return; }
+          if (e.target.closest('[data-confirm-ok]') && pending) {
+            var p = pending; pending = null; dlg.close();
+            p.form.setAttribute('data-confirmed', '1');
+            if (p.form.requestSubmit) p.form.requestSubmit(p.submitter || undefined); else p.form.submit();
+          }
+        });
+      }
       document.addEventListener('click', function (e) {
         var t = e.target.closest ? e.target.closest('[data-click-target],[data-history-back]') : null;
         if (!t) return;
@@ -281,6 +333,23 @@
             localStorage.removeItem('lexdesk-theme');
           }
         } catch (e) {}
+      });
+    })();
+  </script>
+
+  <!-- ── Show / hide password (any button with data-toggle-password) ─────── -->
+  <script nonce="{{ csp_nonce }}">
+    (function () {
+      document.querySelectorAll('[data-toggle-password]').forEach(function (btn) {
+        var input = document.getElementById(btn.getAttribute('data-toggle-password'));
+        if (!input) return;
+        btn.addEventListener('click', function () {
+          var show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+          btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+          btn.querySelector('i').className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        });
       });
     })();
   </script>

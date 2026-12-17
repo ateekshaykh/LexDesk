@@ -1,13 +1,21 @@
 {% extends "base.html" %}
-{% block title %}My Profile — LexDesk{% endblock %}
+{% block title %}Your profile — LexDesk{% endblock %}
 
 {% block content %}
 <div class="page-wrapper" style="max-width:720px;">
 
   {% from "_macros.html" import breadcrumbs %}
   {{ breadcrumbs([("Profile", None)]) }}
-  <h1 class="page-title">Your Profile</h1><br>
-  <p class="page-subtitle" style="margin-top:-1.5rem;">Manage your personal and professional information.</p>
+  <h1 class="page-title">Your profile</h1>
+  <p class="page-subtitle">Your details, how you sign in, and your data.</p>
+
+  <nav class="profile-nav" aria-label="Sections on this page">
+    <a href="#you">Your details</a>
+    <a href="#security">Sign-in and security</a>
+    <a href="#your-data">Your data</a>
+  </nav>
+
+  <h2 class="profile-group" id="you">Your details</h2>
 
   <!-- Profile Display Card -->
   <div class="profile-card">
@@ -19,7 +27,7 @@
         <p>{{ lawyer.phone }}</p>
         <span class="profile-badge">Bar No: {{ lawyer.bar_number }}</span>
         {% if lawyer.specialization %}
-          <span class="profile-badge" style="margin-left:6px;background:rgba(52,199,89,0.1);color:#1a7a35;">
+          <span class="profile-badge profile-badge-green">
             {{ lawyer.specialization }}
           </span>
         {% endif %}
@@ -56,13 +64,13 @@
           <label class="form-label" for="email_readonly">Email (change it below)</label>
           <input class="form-control-apple" type="email" id="email_readonly" name="email_readonly"
                  value="{{ lawyer.email }}" autocomplete="email" disabled
-                 style="opacity:0.5;cursor:not-allowed;" />
+                 />
         </div>
         <div class="form-group">
           <label class="form-label" for="bar_number_readonly">Bar Council No. (cannot change)</label>
           <input class="form-control-apple" type="text" id="bar_number_readonly" name="bar_number_readonly"
                  value="{{ lawyer.bar_number }}" autocomplete="off" disabled
-                 style="opacity:0.5;cursor:not-allowed;" />
+                 />
         </div>
       </div>
 
@@ -77,6 +85,8 @@
 
     </form>
   </div>
+
+  <h2 class="profile-group" id="security">Sign-in and security</h2>
 
   <!-- Change password -->
   <div class="profile-card" id="change-password" style="margin-top:1.25rem;">
@@ -152,6 +162,8 @@
     </form>
   </div>
 
+  <h2 class="profile-group">Your data and account</h2>
+
   <!-- Your data: download, then delete -->
   <div class="profile-card" id="your-data" style="margin-top:1.25rem;">
     <h2 class="dash-table-title" style="margin-bottom:0.25rem;">Download your data</h2>
@@ -164,15 +176,17 @@
     </a>
   </div>
 
-  <div class="profile-card danger-zone" id="delete-account" style="margin-top:1.25rem;">
-    <h2 class="dash-table-title" style="margin-bottom:0.25rem;color:#d70015;">Delete my account</h2>
+  <details class="profile-card danger-zone danger-details" id="delete-account" style="margin-top:1.25rem;">
+    <summary><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> Delete my account…</summary>
+    <h2 class="dash-table-title" style="margin:0.75rem 0 0.25rem;color:var(--danger);">Delete my account</h2>
     <p style="font-size:13px;color:var(--text-secondary);margin-bottom:1rem;">
       This permanently deletes your account and everything in it: all your cases, their documents and history,
       your reminder log and your settings. <strong>It cannot be undone</strong>, and no more reminders
       will be sent to your clients. Download your data first if you want to keep a copy.
     </p>
     <form method="POST" action="{{ url_for('delete_my_account') }}" novalidate
-          data-confirm="Permanently delete your account and all its data? This cannot be undone.">
+          data-confirm="Permanently delete your account and all its data? This cannot be undone."
+          data-confirm-title="Delete your account?" data-confirm-ok="Delete everything" data-confirm-danger>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="form-row">
         <div class="form-group">
@@ -190,12 +204,12 @@
         <i class="fa-solid fa-trash"></i> Delete my account permanently
       </button>
     </form>
-  </div>
+  </details>
 
   <!-- Account Info -->
   <div style="margin-top:1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.25rem 1.5rem;box-shadow:var(--shadow-sm);">
     <p style="font-size:13px;color:var(--text-secondary);">
-      <i class="fa-solid fa-lock"></i> &nbsp;Account created on <strong>{{ lawyer.registered_at[:10] }}</strong>.
+      <i class="fa-solid fa-lock"></i> &nbsp;Account created on <strong>{{ lawyer.registered_at[:10] | human_date }}</strong>.
     </p>
   </div>
 

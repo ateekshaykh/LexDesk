@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Create Account — LexDesk{% endblock %}
+{% block title %}Create account — LexDesk{% endblock %}
 
 {# No footer on the sign in / sign up pages #}
 {% block site_footer %}{% endblock %}
@@ -12,7 +12,7 @@
     <div class="auth-logo">
       <img class="icon" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="LexDesk" />
       <h1>Create your account</h1><br>
-      <p>Set up your LexDesk lawyer profile</p>
+      <p>It takes about a minute.</p>
     </div>
 
     <!-- Flashes (inline for auth pages) -->
@@ -26,75 +26,86 @@
       {% endif %}
     {% endwith %}
 
-    <form method="POST" action="{{ url_for('register') }}" novalidate>
+    {% set had_errors = get_flashed_messages() | length > 0 %}
+    <form method="POST" action="{{ url_for('register') }}" novalidate id="register-form"
+          {% if not had_errors %}data-wizard{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
       {% set f = form or {} %}
-      <!-- Row 1 -->
-      <div class="form-row">
+      <p class="wizard-progress" id="wizard-progress" hidden aria-live="polite">Step <b id="wizard-step">1</b> of 2</p>
+
+      <!-- Step 1: how you sign in -->
+      <fieldset class="wizard-step" id="step-1">
+        <legend class="wizard-legend">Your sign-in details</legend>
         <div class="form-group">
-          <label class="form-label" for="name">Full Name <span style="color:var(--danger)">*</span></label>
+          <label class="form-label" for="name">Full name <span class="req">*</span></label>
           <input class="form-control-apple" type="text" id="name" name="name"
                  placeholder="Adv. Riya Sharma" autocomplete="name" value="{{ f.get('name', '') }}" required />
         </div>
         <div class="form-group">
-          <label class="form-label" for="email">Email Address <span style="color:var(--danger)">*</span></label>
+          <label class="form-label" for="email">Email address <span class="req">*</span></label>
           <input class="form-control-apple" type="email" id="email" name="email"
                  placeholder="riya@lawfirm.in" autocomplete="username" inputmode="email"
                  autocapitalize="none" spellcheck="false" value="{{ f.get('email', '') }}" required />
         </div>
-      </div>
-
-      <!-- Row 2 -->
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="phone">Phone Number <span style="color:var(--danger)">*</span></label>
-          <input class="form-control-apple" type="tel" id="phone" name="phone"
-                 placeholder="+91 98765 43210" autocomplete="tel" value="{{ f.get('phone', '') }}" required />
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="password">Password <span class="req">*</span></label>
+            <div class="pw-field">
+              <input class="form-control-apple" type="password" id="password" name="password"
+                     placeholder="At least {{ min_password_length }} characters"
+                     minlength="{{ min_password_length }}" autocomplete="new-password" required />
+              <button type="button" class="pw-toggle" data-toggle-password="password" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="confirm_password">Confirm password <span class="req">*</span></label>
+            <div class="pw-field">
+              <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
+                     placeholder="Type it again" minlength="{{ min_password_length }}"
+                     autocomplete="new-password" required />
+              <button type="button" class="pw-toggle" data-toggle-password="confirm_password" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+            </div>
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="bar_number">Bar Council Number <span style="color:var(--danger)">*</span></label>
-          <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
-                 placeholder="MH/1234/2015" autocomplete="off" value="{{ f.get('bar_number', '') }}" required />
+        <button type="button" class="btn-apple btn-primary-apple mt-2" id="wizard-next" hidden>Next →</button>
+      </fieldset>
+
+      <!-- Step 2: your professional details -->
+      <fieldset class="wizard-step" id="step-2">
+        <legend class="wizard-legend">Your practice</legend>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="phone">Phone number <span class="req">*</span></label>
+            <input class="form-control-apple" type="tel" id="phone" name="phone"
+                   placeholder="+91 98765 43210" autocomplete="tel" value="{{ f.get('phone', '') }}" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bar_number">Bar Council number <span class="req">*</span></label>
+            <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
+                   placeholder="MH/1234/2015" autocomplete="off" value="{{ f.get('bar_number', '') }}" required />
+          </div>
         </div>
-      </div>
 
-      <!-- Specialization -->
-      <div class="form-group">
-        <label class="form-label" for="specialization">Area of Specialization</label>
-        <input class="form-control-apple" type="text" id="specialization" name="specialization"
-               placeholder="e.g. Criminal Law, Civil Litigation, Family Law" autocomplete="off"
-               value="{{ f.get('specialization', '') }}" />
-      </div>
-
-      <!-- Passwords -->
-      <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="password">Password <span style="color:var(--danger)">*</span></label>
-          <input class="form-control-apple" type="password" id="password" name="password"
-                 placeholder="Min. {{ min_password_length }} characters"
-                 minlength="{{ min_password_length }}" autocomplete="new-password" required />
+          <label class="form-label" for="specialization">Area of practice <span class="opt">(optional)</span></label>
+          <input class="form-control-apple" type="text" id="specialization" name="specialization"
+                 placeholder="Criminal law, civil litigation, family law" autocomplete="off"
+                 value="{{ f.get('specialization', '') }}" />
         </div>
-        <div class="form-group">
-          <label class="form-label" for="confirm_password">Confirm Password <span style="color:var(--danger)">*</span></label>
-          <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
-                 placeholder="Repeat password" minlength="{{ min_password_length }}"
-                 autocomplete="new-password" required />
+
+        <div class="terms-check">
+          <label for="accept_terms">
+            <input type="checkbox" id="accept_terms" name="accept_terms" value="1" required />
+            <span>I agree to the
+              <a href="{{ url_for('terms') }}" target="_blank" rel="noopener">Terms of Use</a> and
+              <a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+          </label>
         </div>
-      </div>
 
-      <div class="terms-check">
-        <label for="accept_terms">
-          <input type="checkbox" id="accept_terms" name="accept_terms" value="1" required />
-          <span>I agree to the
-            <a href="{{ url_for('terms') }}" target="_blank" rel="noopener">Terms of Use</a> and
-            <a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">Privacy Policy</a>.</span>
-        </label>
-      </div>
-
-      <button type="submit" class="btn-apple btn-primary-apple mt-2">
-        Create Account →
-      </button>
+        <button type="submit" class="btn-apple btn-primary-apple mt-2">Create account</button>
+        <button type="button" class="wizard-back" id="wizard-back" hidden>← Back</button>
+      </fieldset>
 
     </form>
 
@@ -106,4 +117,98 @@
 
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ csp_nonce }}">
+  // Checks each field as you leave it, and two short steps when JavaScript is available.
+  // (The server checks everything again, so this is only a help.)
+  (function () {
+    var form = document.getElementById('register-form');
+    if (!form) return;
+    var $ = function (id) { return document.getElementById(id); };
+    var minLen = parseInt($('password').getAttribute('minlength'), 10) || 8;
+
+    var rules = {
+      name:             function (v) { return v.trim() ? '' : 'Enter your full name.'; },
+      email:            function (v) { return /^\S+@\S+\.\S+$/.test(v.trim()) ? '' : 'Enter a valid email address, like riya@lawfirm.in.'; },
+      password:         function (v) { return v.length >= minLen ? '' : 'Use at least ' + minLen + ' characters.'; },
+      confirm_password: function (v) { return v === $('password').value ? '' : "The two passwords don't match."; },
+      phone:            function (v) { return v.trim() ? '' : 'Enter your phone number.'; },
+      bar_number:       function (v) { return v.trim() ? '' : 'Enter your Bar Council number.'; }
+    };
+    var step1 = ['name', 'email', 'password', 'confirm_password'];
+    var step2 = ['phone', 'bar_number'];
+    var touched = {};
+
+    function slot(id) {
+      var el = $('err-' + id);
+      if (el) return el;
+      el = document.createElement('p');
+      el.id = 'err-' + id; el.className = 'field-error'; el.hidden = true;
+      var input = $(id), host = input.closest('.pw-field') || input;
+      host.insertAdjacentElement('afterend', el);
+      input.setAttribute('aria-describedby', el.id);
+      return el;
+    }
+    function check(id, show) {
+      var input = $(id), msg = rules[id](input.value), el = slot(id);
+      if (show) { el.textContent = msg; el.hidden = !msg; input.setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+      return msg === '';
+    }
+    Object.keys(rules).forEach(function (id) {
+      var input = $(id);
+      input.addEventListener('blur', function () { touched[id] = true; check(id, true); });
+      input.addEventListener('input', function () {
+        if (touched[id]) check(id, true);
+        if (id === 'password' && touched.confirm_password) check('confirm_password', true);
+      });
+    });
+
+    function firstBad(ids) {
+      var bad = null;
+      ids.forEach(function (id) { touched[id] = true; if (!check(id, true) && !bad) bad = id; });
+      return bad;
+    }
+
+    // Two steps, when the form has not just come back from the server with errors
+    var wizard = form.hasAttribute('data-wizard');
+    var s1 = $('step-1'), s2 = $('step-2'), next = $('wizard-next'), back = $('wizard-back');
+    var prog = $('wizard-progress'), num = $('wizard-step');
+    function show(step) {
+      s1.hidden = step !== 1; s2.hidden = step !== 2; num.textContent = step;
+      $(step === 1 ? 'name' : 'phone').focus();
+    }
+    if (wizard) {
+      form.classList.add('wizard-on');
+      prog.hidden = false; next.hidden = false; back.hidden = false;
+      s2.hidden = true;
+      next.addEventListener('click', function () {
+        var bad = firstBad(step1);
+        if (bad) { $(bad).focus(); return; }
+        show(2);
+      });
+      back.addEventListener('click', function () { show(1); });
+    }
+
+    form.addEventListener('submit', function (e) {
+      var bad = firstBad(step1.concat(step2));
+      var terms = $('accept_terms');
+      if (!bad && !terms.checked) {
+        e.preventDefault(); terms.focus();
+        var el = $('err-accept_terms') || (function () {
+          var p = document.createElement('p'); p.id = 'err-accept_terms'; p.className = 'field-error';
+          terms.closest('.terms-check').appendChild(p); return p; })();
+        el.textContent = 'Tick the box to agree to the Terms of Use and Privacy Policy.'; el.hidden = false;
+        return;
+      }
+      if (bad) {
+        e.preventDefault();
+        if (wizard) show(step1.indexOf(bad) >= 0 ? 1 : 2);
+        $(bad).focus();
+      }
+    });
+    $('accept_terms').addEventListener('change', function () { var el = $('err-accept_terms'); if (el) el.hidden = true; });
+  })();
+</script>
 {% endblock %}

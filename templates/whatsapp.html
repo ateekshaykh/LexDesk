@@ -6,8 +6,8 @@
 
   {% from "_macros.html" import breadcrumbs %}
   {{ breadcrumbs([("Reminders", url_for('reminders_dashboard')), ("WhatsApp", None)]) }}
-  <h1 class="page-title"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Reminders</h1><br>
-  <p class="page-subtitle" style="margin-top:-1.5rem;">
+  <h1 class="page-title"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp reminders</h1>
+  <p class="page-subtitle">
     Hearings in the next {{ hours }} hours. Tap <strong>Send on WhatsApp</strong>: WhatsApp opens with the
     message ready, and you press send from your own WhatsApp. Then tap <strong>Mark as sent</strong>.
   </p>
@@ -25,17 +25,15 @@
           <div class="pending-title">{{ case.title }}</div>
           <div class="pending-meta">{{ case.client_name }} · {{ case.client_phone }}</div>
           <div class="pending-meta">
-            {{ case.hearing_date }}{% if case.time_display %} @ {{ case.time_display }}{% endif %}
+            {{ case.hearing_date | human_date }}{% if case.hearing_time %} at {{ case.hearing_time | human_time }}{% endif %}
             ·
-            {% if case.hours_away < 1 %}{{ (case.hours_away * 60) | round | int }} min away
-            {% elif case.hours_away < 24 %}{{ case.hours_away }}h away
-            {% else %}{{ (case.hours_away / 24) | round(1) }} days away{% endif %}
+            {{ case.hearing_date | when_label }}
           </div>
         </div>
         <div class="wa-actions">
           <a href="{{ case.link }}" target="_blank" rel="noopener noreferrer"
-             class="btn-apple btn-primary-apple btn-sm">
-            <i class="fa-brands fa-whatsapp"></i> Send on WhatsApp
+             class="btn-apple btn-wa btn-sm">
+            <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Send on WhatsApp
           </a>
           <form method="POST" action="{{ url_for('whatsapp_mark_sent', case_id=case.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -63,7 +61,7 @@
     <div class="detail-row pending-row wa-row">
       <div>
         <div class="pending-title">{{ case.title }}</div>
-        <div class="pending-meta">{{ case.client_name }} · {{ case.hearing_date }}</div>
+        <div class="pending-meta">{{ case.client_name }} · {{ case.hearing_date | human_date }}</div>
         <div class="pending-meta">{{ case.reason }}</div>
       </div>
       <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm" style="white-space:nowrap;">

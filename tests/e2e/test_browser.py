@@ -21,8 +21,17 @@ def test_the_landing_page_draws_and_links_to_sign_up(live, page):
     server, _ = live
     page.goto(server.url + "/")
     assert page.locator("h1").inner_text().startswith("Every hearing")
-    assert page.locator("a[href='/register']").count() >= 2
+    assert page.locator("a[href='/register']").count() == 1      # one sign-up button, not three
     assert page.locator(".home-feature-grid article").count() == 6
+
+
+def test_sign_in_is_a_visible_button_on_desktop_and_phone(live, page, phone):
+    server, _ = live
+    for pg in (page, phone):
+        pg.goto(server.url + "/")
+        link = pg.locator(".home-header a[href='/login']")
+        assert link.is_visible() and link.inner_text().strip() == "Sign in"
+        assert link.bounding_box()["height"] >= 40
 
 
 def test_the_theme_toggle_switches_between_light_and_dark(live, page):
@@ -98,14 +107,90 @@ def test_the_morning_email_switch_toggles(live, page):
     assert page.locator("button:has-text('Turn on morning email')").count() == 1
 
 
-def test_deleting_a_case_asks_first(live, page):
+def test_deleting_a_case_asks_first_in_a_lexdesk_dialog(live, page):
     server, env = live
     sign_in(page, server, env)
     page.goto(server.url + "/cases/c3")
-    page.once("dialog", lambda d: d.dismiss())
-    page.click("button:has-text('Delete')") if page.locator("button:has-text('Delete')").count() else \
-        pytest.skip("no delete button on this layout")
-    assert any(c["id"] == "c3" for c in env.cases)           # dismissed: still there
+    page.click("button:has-text('Delete')")
+    assert page.locator("#confirm-modal").is_visible()
+    assert "cannot be undone" in page.locator("#confirm-text").inner_text()
+    page.click("#confirm-modal [data-confirm-cancel]")
+    assert not page.locator("#confirm-modal").is_visible()
+    assert any(c["id"] == "c3" for c in env.cases)           # cancelled: still there
+
+    page.click("button:has-text('Delete')")
+    page.click("#confirm-ok")
+    page.wait_for_url("**/dashboard")
+    assert not any(c["id"] == "c3" for c in env.cases)       # confirmed: gone
+
+
+def test_help_in_the_top_bar_opens_the_guide(live, page):
+    server, env = live
+    sign_in(page, server, env)
+    page.click("nav [data-howto-open]")
+    assert page.locator("#howto-modal").is_visible()
+
+
+def test_the_account_menu_switches_dark_mode(live, page):
+    server, env = live
+    sign_in(page, server, env)
+    page.click("#avatar-btn")
+    page.click("#theme-toggle")
+    assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+
+
+def test_registering_takes_two_short_steps(live, page):
+    server, _ = live
+    page.goto(server.url + "/register")
+    assert page.locator("#step-2").is_hidden() and page.locator("#step-1").is_visible()
+    page.click("#wizard-next")                               # nothing filled in yet
+    assert "full name" in page.locator("#err-name").inner_text().lower()
+    assert page.locator("#step-1").is_visible()              # stays on step 1
+    page.fill("#name", "Adv. Meera Rao")
+    page.fill("#email", "not-an-email")
+    page.press("#email", "Tab")                              # leaving the field checks it
+    assert "valid email" in page.locator("#err-email").inner_text().lower()
+    page.fill("#email", "meera@example.com")
+    assert page.locator("#err-email").is_hidden()            # the message clears as it is fixed
+    page.fill("#password", "long-enough-1")
+    page.fill("#confirm_password", "long-enough-1")
+    page.click("#wizard-next")
+    assert page.locator("#step-2").is_visible() and page.locator("#phone").is_visible()
+    page.click("button[type=submit]")                        # step 2 is empty
+    assert "phone" in page.locator("#err-phone").inner_text().lower()
+    page.click("#wizard-back")
+    assert page.locator("#step-1").is_visible()
+
+
+def test_search_updates_the_list_as_you_type(live, page):
+    server, env = live
+    sign_in(page, server, env)
+    page.goto(server.url + "/dashboard")
+    assert page.locator("#search-btn").is_hidden()           # live search replaces the button
+    page.fill("#case-search", "Mehta")
+    page.wait_for_url("**q=Mehta**")
+    assert "R. Mehta" in page.locator("#case-grid").inner_text()
+    assert page.evaluate("document.activeElement.id") == "case-search"   # still typing
+
+
+def test_documents_have_labelled_buttons(live, page):
+    server, env = live
+    env.documents["c1"] = [(dict(id="d1", case_id="c1", orig_name="fir.pdf", label="FIR copy", ext="pdf",
+                                 size_bytes=1200, uploaded_at="2026-10-14 09:00:00"), b"%PDF-1.7")]
+    sign_in(page, server, env)
+    page.goto(server.url + "/cases/c1/documents")
+    card = page.locator(".doc-card").first
+    assert "Download" in card.inner_text() and "Delete" in card.inner_text()
+    assert "Tue, 14 Oct" in card.inner_text() or "Wed, 14 Oct" in card.inner_text() or "14 Oct" in card.inner_text()
+
+
+def test_the_password_can_be_shown_and_hidden(live, page):
+    server, _ = live
+    page.goto(server.url + "/login")
+    page.fill("#password", "secret")
+    assert page.get_attribute("#password", "type") == "password"
+    page.click("[data-toggle-password]")
+    assert page.get_attribute("#password", "type") == "text"
 
 
 # ── phone width ───────────────────────────────────────────────────────────────
@@ -118,16 +203,16 @@ def test_pages_fit_a_phone_without_sideways_scrolling(live, phone, path):
     assert not overflows_sideways(phone), f"{path} scrolls sideways on a phone"
 
 
-@pytest.mark.parametrize("path", ["/", "/login", "/contact", "/dashboard", "/reminders/whatsapp"])
+@pytest.mark.parametrize("path", ["/", "/login", "/contact", "/dashboard", "/reminders/whatsapp", "/cases/c1", "/cases/c1/documents", "/reminders", "/profile"])
 def test_tap_targets_on_a_phone_are_big_enough(live, phone, path):
-    """Buttons and links should be at least 32px tall (a thumb is about 44px; 32 is the floor)."""
+    """Buttons and links should be at least 44px tall: the size of a thumb."""
     server, env = live
-    if path in ("/dashboard", "/reminders/whatsapp"):
+    if path not in ("/", "/login", "/contact"):
         sign_in(phone, server, env)
     phone.goto(server.url + path)
     small = phone.evaluate("""() => [...document.querySelectorAll('a.btn-apple, button.btn-apple, .home-signin, nav a, .site-footer a, .site-footer button')]
         .filter(el => el.offsetParent !== null)
         .map(el => ({t: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30),
                      h: Math.round(el.getBoundingClientRect().height)}))
-        .filter(x => x.h > 0 && x.h < 32)""")
+        .filter(x => x.h > 0 && x.h < 44)""")
     assert small == [], f"small tap targets on {path}: {small}"

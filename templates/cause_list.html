@@ -29,7 +29,7 @@
 <body>
   <div class="bar">
     <button type="button" id="print-btn">Print / Save as PDF</button>
-    <a href="{{ url_for('dashboard') }}">Back to dashboard</a>
+    <a href="{{ url_for('dashboard') }}">Back to your cases</a>
     {% if only_upcoming %}
     <a href="{{ url_for('export_cause_list', **link_args) }}">Include past hearings</a>
     {% else %}
@@ -40,24 +40,24 @@
 
   <h1>Cause list{% if lawyer %} — {{ lawyer.name }}{% endif %}</h1>
   <div class="meta">
-    {{ count }} hearing{{ '' if count == 1 else 's' }}{% if only_upcoming %} from {{ today_str }} onwards{% endif %}{% if closed_left_out %} · closed cases not listed{% endif %}
+    {{ count }} hearing{{ '' if count == 1 else 's' }}{% if only_upcoming %} from {{ today_str | human_date }} onwards{% endif %}{% if closed_left_out %} · closed cases not listed{% endif %}
     {% if filters.status %} · Status: {{ filters.status }}{% endif %}
     {% if filters.court %} · Court: {{ filters.court }}{% endif %}
     {% if filters.q %} · Search: “{{ filters.q }}”{% endif %}
-    · Generated {{ today_str }}
+    · Generated {{ today_str | human_date }}
   </div>
 
   {% if groups %}
     {% for date, items in groups.items() %}
-    <h2>{{ date }}</h2>
+    <h2>{{ date | human_date }}</h2>
     <table>
       <thead><tr><th style="width:8%">Time</th><th style="width:30%">Case</th><th style="width:22%">Court</th><th style="width:20%">Client</th><th>Stage / status</th></tr></thead>
       <tbody>
         {% for c in items %}
         <tr>
-          <td>{{ c.hearing_time or '—' }}</td>
+          <td>{{ (c.hearing_time | human_time) if c.hearing_time else '—' }}</td>
           <td><strong>{{ c.title }}</strong>{% if c.case_number %}<br>{{ c.case_number }}{% endif %}</td>
-          <td>{{ c.court_name }}{% if c.court_number %}<br>Court No. {{ c.court_number }}{% endif %}</td>
+          <td>{{ c.court_name }}{% if c.court_number %}<br>{{ c.court_number | court_no }}{% endif %}</td>
           <td>{{ c.client_name }}{% if c.client_phone %}<br>{{ c.client_phone }}{% endif %}</td>
           <td>{{ c.stage or '' }}{% if c.stage %} · {% endif %}{{ c.status }}</td>
         </tr>

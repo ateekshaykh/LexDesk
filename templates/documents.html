@@ -6,14 +6,14 @@
 
   {% from "_macros.html" import breadcrumbs %}
   {{ breadcrumbs([(case.title, url_for('view_case', case_id=case.id)), ("Documents", None)]) }}
-  <h1 class="page-title">Case Documents</h1><br>
-  <p class="page-subtitle" style="margin-top:-1.5rem;">
+  <h1 class="page-title">Case documents</h1>
+  <p class="page-subtitle">
     Upload and manage files for <strong>{{ case.title }}</strong>
   </p>
 
   <!-- Upload Card -->
   <div class="profile-card" style="margin-bottom:1.5rem;">
-    <div class="section-label" style="margin-bottom:1rem;"><i class="fa-solid fa-paperclip"></i> Upload New Document</div>
+    <div class="section-label" style="margin-bottom:1rem;"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Upload a document</div>
 
     <!-- Storage meter -->
     <div class="storage-meter" id="storage-meter" data-remaining="{{ storage.remaining }}">
@@ -39,7 +39,7 @@
       <!-- Drop Zone -->
       <div class="drop-zone" id="drop-zone" data-click-target="file-input">
         <div class="drop-zone-icon"><i class="fa-solid fa-folder-open"></i></div>
-        <div class="drop-zone-text">Click to browse or drag & drop a file here</div>
+        <div class="drop-zone-text">Tap to choose a file, or drag one here</div>
         <div class="drop-zone-sub">PDF, PNG, JPG, WEBP, DOC, DOCX — max 10 MB</div>
         <div class="drop-zone-filename" id="chosen-name" style="display:none;"></div>
         <input type="file" id="file-input" name="file"
@@ -49,9 +49,9 @@
 
       <!-- Label -->
       <div class="form-group" style="margin-top:1rem;">
-        <label class="form-label" for="label">Document Label <span style="color:var(--text-tertiary);font-weight:400;">(optional)</span></label>
+        <label class="form-label" for="label">Document label <span class="opt">(optional)</span></label>
         <input class="form-control-apple" type="text" id="label" name="label"
-               placeholder="e.g. Bail Application, FIR Copy, Witness Statement" />
+               placeholder="Bail application, FIR copy, witness statement" />
       </div>
 
       <!-- Progress bar (hidden by default) -->
@@ -65,7 +65,7 @@
       <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
         <button type="submit" class="btn-apple btn-primary-apple" id="upload-btn"
                 style="width:auto;padding:10px 28px;"{% if storage.level == 'full' %} disabled{% endif %}>
-          <i class="fa-solid fa-upload"></i> Upload File
+          <i class="fa-solid fa-upload" aria-hidden="true"></i> Upload file
         </button>
       </div>
 
@@ -75,7 +75,7 @@
   <!-- Documents List -->
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
     <h2 style="font-family:var(--font-display);font-size:1.15rem;font-weight:400;letter-spacing:-0.02em;">
-      Uploaded Files
+      Uploaded files
       <span style="font-family:var(--font);font-size:13px;color:var(--text-tertiary);font-weight:400;margin-left:6px;">
         ({{ documents | length }})
       </span>
@@ -100,19 +100,19 @@
           <div class="doc-meta">
             <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
             &nbsp;{{ human_size(doc.size_bytes) }}
-            &nbsp;·&nbsp;{{ doc.uploaded_at[:10] }}
+            &nbsp;·&nbsp;{{ doc.uploaded_at[:10] | human_date }}
           </div>
           <div class="doc-orig" title="{{ doc.orig_name }}">{{ doc.orig_name }}</div>
         </div>
 
         <div class="doc-actions">
           <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
-             class="action-btn" title="Download"><i class="fa-solid fa-download"></i></a>
+             class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Download</a>
           <form method="POST" action="{{ url_for('delete_doc', doc_id=doc.id) }}"
-                data-confirm="Delete '{{ doc.orig_name }}'? This cannot be undone."
+                data-confirm="Delete '{{ doc.orig_name }}'? This cannot be undone." data-confirm-title="Delete this file?" data-confirm-ok="Delete file" data-confirm-danger
                 style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <button type="submit" class="action-btn danger" title="Delete"><i class="fa-solid fa-trash"></i></button>
+            <button type="submit" class="btn-apple btn-quiet-danger btn-sm"><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete</button>
           </form>
         </div>
 
@@ -123,7 +123,7 @@
   {% else %}
     <div class="empty-docs">
       <div style="font-size:2.5rem;margin-bottom:.75rem;"><i class="fa-solid fa-folder-open"></i></div>
-      <div style="font-weight:500;margin-bottom:.25rem;">No documents yet</div>
+      <div style="font-weight:600;margin-bottom:.25rem;">No documents yet</div>
       <div style="font-size:13px;color:var(--text-tertiary);">Upload your first file above to get started.</div>
     </div>
   {% endif %}

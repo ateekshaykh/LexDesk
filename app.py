@@ -323,6 +323,92 @@ def _initial_filter(full_name):
     return first_name(full_name)[:1].upper() or "?"
 
 
+def _parse_day(value):
+    """'2026-12-17' (or a longer timestamp) -> a date, or None."""
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+@app.template_filter("human_date")
+def _human_date_filter(value):
+    """'2026-12-17' -> 'Thu, 17 Dec' (the year is added when it is not this year)."""
+    day = _parse_day(value)
+    if not day:
+        return value or "—"
+    text = f"{day.strftime('%a')}, {day.day} {day.strftime('%b')}"
+    return text if day.year == local_now().year else f"{text} {day.year}"
+
+
+@app.template_filter("human_time")
+def _human_time_filter(value):
+    """'14:00' -> '2:00 pm'."""
+    try:
+        t = datetime.strptime(str(value)[:5], "%H:%M")
+    except (TypeError, ValueError):
+        return value or ""
+    return f"{t.hour % 12 or 12}:{t.minute:02d} {'am' if t.hour < 12 else 'pm'}"
+
+
+@app.template_filter("when_label")
+def _when_label_filter(value):
+    """How far away a date is, in words: Today, Tomorrow, In 5 days, 3 weeks ago."""
+    day = _parse_day(value)
+    if not day:
+        return ""
+    delta = (day - local_now().date()).days
+
+    def span(n):
+        if n < 14:  return f"{n} day{'s' if n != 1 else ''}"
+        if n < 60:  return f"{n // 7} weeks"
+        return f"{n // 30} months"
+
+    if delta == 0:  return "Today"
+    if delta == 1:  return "Tomorrow"
+    if delta == -1: return "Yesterday"
+    return f"In {span(delta)}" if delta > 0 else f"{span(-delta)} ago"
+
+
+@app.template_filter("hours_text")
+def _hours_text_filter(hours):
+    """A number of hours as something a person says: '3 hours', '2 days'."""
+    try:
+        h = abs(float(hours))
+    except (TypeError, ValueError):
+        return ""
+    if h < 1:   return f"{round(h * 60)} minutes"
+    if h < 24:  n = round(h);      return f"{n} hour{'s' if n != 1 else ''}"
+    n = round(h / 24)
+    return f"{n} day{'s' if n != 1 else ''}"
+
+
+@app.template_filter("log_message")
+def _log_message_filter(message):
+    """Reminder log lines in plain words (the stored text is left as it is)."""
+    text = str(message or "")
+    m = re.match(r"Skipped: (-?[\d.]+)h away \(window is (\d+)h\)", text)
+    if m:
+        return (f"Not due yet. The hearing is {_hours_text_filter(m.group(1))} away "
+                f"and reminders go out {m.group(2)} hours before.")
+    m = re.match(r"Skipped: hearing passed \(([\d.]+)h ago\)", text)
+    if m:
+        return f"The hearing date passed {_hours_text_filter(m.group(1))} ago, so no email was sent."
+    m = re.match(r"Dry run — (-?[\d.]+)h to hearing", text)
+    if m:
+        return f"Test run: the hearing is {_hours_text_filter(m.group(1))} away. No email was sent."
+    return text
+
+
+@app.template_filter("court_no")
+def _court_no_filter(value):
+    """'7' -> 'Court No. 7', but 'Court no. 7' stays as typed (no doubled label)."""
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return text if re.match(r"(?i)^(court|room|hall|ct)\b", text) else f"Court No. {text}"
+
+
 @app.context_processor
 def inject_verification_state():
     """Tells the templates when to show the 'verify your email' banner."""
@@ -947,7 +1033,20 @@ def dashboard():
     base_args = {k: v for k, v in filters.items()
                  if v and not (k == "sort" and v == "hearing_asc")}
 
+    # "Today in court" and "needs a new date" lists for the top of the page
+    open_cases  = [c for c in cases if c["status"] != "Closed"]
+    today_cases = sorted((c for c in open_cases if c.get("hearing_date") == today_str),
+                         key=lambda c: c.get("hearing_time") or "99:99")
+    lapsed      = sorted((c for c in open_cases
+                          if c.get("hearing_date") and c["hearing_date"] < today_str),
+                         key=lambda c: c["hearing_date"], reverse=True)
+    hour = local_now().hour
+    greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
+
     return render_template("dashboard.html", lawyer=lawyer, cases=shown,
+                           greeting=greeting, today_cases=today_cases,
+                           lapsed_cases=lapsed[:5], lapsed_total=len(lapsed),
+                           today_long=local_now().strftime(f"%A, {local_now().day} %B"),
                            total=total, active=active, closed=closed,
                            upcoming=upcoming, reminders_sent=reminders_sent,
                            today_str=today_str, doc_counts=doc_counts,
@@ -1217,6 +1316,46 @@ def edit_case(case_id):
         return redirect(url_for("view_case", case_id=case_id))
 
     return render_template("case_form.html", action="Edit", case=case)
+
+
+@app.route("/cases/<case_id>/hearing", methods=["POST"])
+def update_hearing(case_id):
+    """The step after every hearing: record the next date (and what happened) in one go."""
+    if login_required(): return redirect(url_for("login"))
+    lid  = session["lawyer_id"]
+    case = get_case_by_id(case_id, lid)
+    if not case:
+        flash("We couldn't find that case. It may have been deleted.", "error")
+        return redirect(url_for("dashboard"))
+
+    new_date = request.form.get("hearing_date", "").strip()
+    new_time = request.form.get("hearing_time", "").strip() or None
+    note     = request.form.get("note", "").strip()
+    if not _parse_day(new_date) or len(new_date) != 10:
+        flash("Choose the next hearing date.", "error")
+        return redirect(url_for("view_case", case_id=case_id) + "#update-hearing")
+    if new_time and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", new_time):
+        flash("That time isn't valid. Use the time picker.", "error")
+        return redirect(url_for("view_case", case_id=case_id) + "#update-hearing")
+    if len(note) > 1000:
+        flash("Notes can be up to 1000 characters.", "error")
+        return redirect(url_for("view_case", case_id=case_id) + "#update-hearing")
+
+    updated = {**case,
+               "hearing_date": new_date,
+               "hearing_time": new_time,
+               "prev_hearing_date": case.get("hearing_date") or case.get("prev_hearing_date"),
+               "updated_at": local_now().strftime("%Y-%m-%d %H:%M:%S")}
+    if not update_case(updated, lid):
+        flash("We couldn't find that case. It may have been deleted.", "error")
+        return redirect(url_for("dashboard"))
+    for kind, summary in _describe_case_changes(case, updated):
+        if kind == "hearing":
+            add_case_event(case_id, lid, kind, summary)
+    if note:
+        add_case_event(case_id, lid, "note", note)
+    flash(f"Next hearing set for {_human_date_filter(new_date)}.", "success")
+    return redirect(url_for("view_case", case_id=case_id))
 
 
 @app.route("/cases/<case_id>/delete", methods=["POST"])

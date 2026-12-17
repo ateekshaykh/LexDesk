@@ -145,3 +145,51 @@ def test_sentry_scrub_removes_secrets_and_personal_data():
     assert "EXCTOKEN" not in str(out) and "LOGTOKEN" not in str(out)
     assert "hunter2" not in str(out) and "user" not in out
     assert out["request"]["url"].endswith("/reset-password/[redacted]?x=1")
+
+
+# ── plain-language filters used by the templates ──────────────────────────────
+
+def _days_from_today(A, n):
+    from datetime import timedelta
+    return (A.local_now().date() + timedelta(days=n)).strftime("%Y-%m-%d")
+
+
+def test_human_date_adds_the_year_only_when_it_is_not_this_year(A):
+    assert A._human_date_filter("2020-01-05") == "Sun, 5 Jan 2020"
+    this_year = A.local_now().year
+    assert A._human_date_filter(f"{this_year}-03-02").endswith("2 Mar")
+    assert A._human_date_filter(None) == "—" and A._human_date_filter("garbage") == "garbage"
+
+
+@pytest.mark.parametrize("raw,text", [("14:00", "2:00 pm"), ("00:05", "12:05 am"),
+                                      ("12:00", "12:00 pm"), ("09:30", "9:30 am"), ("", "")])
+def test_human_time(A, raw, text):
+    assert A._human_time_filter(raw) == text
+
+
+@pytest.mark.parametrize("n,text", [(0, "Today"), (1, "Tomorrow"), (-1, "Yesterday"), (5, "In 5 days"),
+                                    (-3, "3 days ago"), (21, "In 3 weeks"), (-45, "6 weeks ago"),
+                                    (90, "In 3 months")])
+def test_when_label(A, n, text):
+    assert A._when_label_filter(_days_from_today(A, n)) == text
+
+
+@pytest.mark.parametrize("hours,text", [(0.5, "30 minutes"), (1, "1 hour"), (3, "3 hours"),
+                                        (24, "1 day"), (1421.4, "59 days"), (-48, "2 days"), (None, "")])
+def test_hours_text(A, hours, text):
+    assert A._hours_text_filter(hours) == text
+
+
+@pytest.mark.parametrize("raw,text", [("7", "Court No. 7"), ("Court no. 7", "Court no. 7"),
+                                      ("Room 3", "Room 3"), ("  ", ""), (None, "")])
+def test_court_no_never_doubles_the_label(A, raw, text):
+    assert A._court_no_filter(raw) == text
+
+
+def test_log_messages_are_rewritten_in_plain_words(A):
+    f = A._log_message_filter
+    assert f("Skipped: 117.9h away (window is 24h)") == \
+        "Not due yet. The hearing is 5 days away and reminders go out 24 hours before."
+    assert "passed 2 days ago" in f("Skipped: hearing passed (48.0h ago)")
+    assert f("Dry run — 5.0h to hearing").startswith("Test run: the hearing is 5 hours away")
+    assert f("Skipped: no hearing date set") == "Skipped: no hearing date set"

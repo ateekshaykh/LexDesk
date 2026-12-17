@@ -10,25 +10,30 @@
   <p class="page-subtitle cd-meta">
     {% if case.get('case_number') %}Case No: <strong>{{ case.case_number }}</strong>&nbsp;&nbsp;·&nbsp;&nbsp;{% endif %}
     {% if case.get('fir_number') %}FIR No: <strong>{{ case.fir_number }}</strong>&nbsp;&nbsp;·&nbsp;&nbsp;{% endif %}
-    ID: {{ case.id }}&nbsp;&nbsp;·&nbsp;&nbsp;Added {{ case.created_at[:10] }}
+    Added {{ case.created_at[:10] | human_date }}
   </p>
 
   <!-- Action Buttons -->
   <div class="cd-actions">
     <a href="{{ url_for('edit_case', case_id=case.id) }}"
-       class="btn-apple btn-primary-apple btn-sm"><i class="fa-solid fa-pen"></i> Edit Case</a>
+       class="btn-apple btn-primary-apple btn-sm"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit case</a>
+    <a href="#update-hearing" class="btn-apple btn-secondary-apple btn-sm">
+      <i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Update hearing</a>
     <a href="{{ url_for('case_documents', case_id=case.id) }}"
        class="btn-apple btn-secondary-apple btn-sm">
-      <i class="fa-solid fa-paperclip"></i> Documents
+      <i class="fa-solid fa-paperclip" aria-hidden="true"></i> Documents
       {% if documents %}
         <span class="doc-pill">{{ documents | length }}</span>
       {% endif %}
     </a>
-    <button type="button"
-            class="btn-apple btn-danger-apple btn-sm js-cd-delete"
-            data-url="{{ url_for('delete_case', case_id=case.id) }}">
-      <i class="fa-solid fa-trash"></i> Delete
-    </button>
+    <form method="POST" action="{{ url_for('delete_case', case_id=case.id) }}" class="cd-delete-form"
+          data-confirm="Delete “{{ case.title }}”? Its documents and history are deleted with it. This cannot be undone."
+          data-confirm-title="Delete this case?" data-confirm-ok="Delete case" data-confirm-danger>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-apple btn-quiet-danger btn-sm">
+        <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
+      </button>
+    </form>
   </div>
 
   {% if email_problem %}
@@ -63,44 +68,78 @@
     {% endif %}
     <div class="cd-banner-item">
       <div class="section-label">Hearing</div>
+      {% if case.hearing_date %}
       <div class="cd-banner-value">
-        {{ case.hearing_date if case.hearing_date else '—' }}
-        {% if case.hearing_time %} at {{ case.hearing_time }}{% endif %}
+        {{ case.hearing_date | human_date }}{% if case.hearing_time %} at {{ case.hearing_time | human_time }}{% endif %}
       </div>
+      {% if case.hearing_date < nav_date_iso and case.status != 'Closed' %}
+        <div class="cd-banner-sub date-overdue">This date has passed · <a href="#update-hearing">set the next one</a></div>
+      {% else %}
+        <div class="cd-banner-sub">{{ case.hearing_date | when_label }}</div>
+      {% endif %}
+      {% else %}
+      <div class="cd-banner-value">Not set</div>
+      {% endif %}
       {% if case.get('prev_hearing_date') %}
-        <div class="cd-banner-sub">Prev: {{ case.prev_hearing_date }}</div>
+        <div class="cd-banner-sub">Previous: {{ case.prev_hearing_date | human_date }}</div>
       {% endif %}
     </div>
     <div class="cd-banner-item">
       <div class="section-label">Court</div>
       <div class="cd-banner-value">{{ case.court_name }}</div>
       {% if case.court_number %}
-        <div class="cd-banner-sub">Court No. {{ case.court_number }}</div>
+        <div class="cd-banner-sub">{{ case.court_number | court_no }}</div>
       {% endif %}
     </div>
   </div>
+
+  <!-- ── Update hearing: the step after every hearing ──────────────────────── -->
+  <section class="uh-card" id="update-hearing" aria-labelledby="uh-title">
+    <h2 id="uh-title" class="uh-title"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Update the next hearing</h2>
+    <p class="uh-lead">After a hearing, set the new date here. Your client is reminded before it, and the change is added to the case history.</p>
+    <form method="POST" action="{{ url_for('update_hearing', case_id=case.id) }}" class="uh-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="uh-fields">
+        <div class="form-group">
+          <label class="form-label" for="uh-date">Next hearing date <span class="req">*</span></label>
+          <input class="form-control-apple" type="date" id="uh-date" name="hearing_date" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="uh-time">Time</label>
+          <input class="form-control-apple" type="time" id="uh-time" name="hearing_time"
+                 value="{{ case.hearing_time or '' }}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uh-note">What happened today <span class="opt">(optional)</span></label>
+        <input class="form-control-apple" type="text" id="uh-note" name="note" maxlength="1000"
+               placeholder="For example: adjourned, witness absent" />
+      </div>
+      <button type="submit" class="btn-apple btn-primary-apple btn-sm">Save next hearing</button>
+    </form>
+  </section>
 
   <!-- ── Two-column detail grid ───────────────────────────────────────────── -->
   <div class="cd-grid">
 
     <!-- Case Information -->
     <div class="detail-section">
-      <div class="section-label"><i class="fa-solid fa-clipboard-list"></i> Case Information</div>
+      <div class="section-label"><i class="fa-solid fa-clipboard-list"></i> Case information</div>
       <div class="detail-row">
-        <span>Case Number</span>
+        <span>Case number</span>
         <strong>{{ case.case_number if case.case_number else '—' }}</strong>
       </div>
       <div class="detail-row">
-        <span>FIR Number</span>
+        <span>FIR number</span>
         <strong>{{ case.fir_number if case.fir_number else '—' }}</strong>
       </div>
       <div class="detail-row">
-        <span>Court Name</span>
+        <span>Court</span>
         <strong>{{ case.court_name }}</strong>
       </div>
       <div class="detail-row">
-        <span>Court Number</span>
-        <strong>{{ case.court_number if case.court_number else '—' }}</strong>
+        <span>Court or room</span>
+        <strong>{{ case.court_number | court_no if case.court_number else '—' }}</strong>
       </div>
       <div class="detail-row">
         <span>Status</span>
@@ -114,7 +153,7 @@
 
     <!-- Client Details -->
     <div class="detail-section">
-      <div class="section-label"><i class="fa-solid fa-user"></i> Client Details</div>
+      <div class="section-label"><i class="fa-solid fa-user"></i> Client details</div>
       <div class="detail-row">
         <span>Name</span>
         <strong>{{ case.client_name }}</strong>
@@ -128,7 +167,7 @@
         <strong>{{ case.client_email if case.client_email else '—' }}</strong>
       </div>
       <div class="detail-row">
-        <span>Fees Charged</span>
+        <span>Fees charged</span>
         <strong>
           {% if case.get('client_fees') %}
             ₹ {{ "{:,.0f}".format(case.client_fees | float) }}
@@ -145,42 +184,42 @@
 
     <!-- Hearing Dates -->
     <div class="detail-section">
-      <div class="section-label"><i class="fa-solid fa-clock" aria-hidden="true"></i> Hearing Schedule</div>
+      <div class="section-label"><i class="fa-solid fa-clock" aria-hidden="true"></i> Hearing dates</div>
       <div class="detail-row">
-        <span>Next Hearing</span>
+        <span>Next hearing</span>
         <strong>
-          {{ case.hearing_date if case.hearing_date else '—' }}
-          {% if case.hearing_time %} at {{ case.hearing_time }}{% endif %}
+          {{ case.hearing_date | human_date if case.hearing_date else '—' }}
+          {% if case.hearing_time %} at {{ case.hearing_time | human_time }}{% endif %}
         </strong>
       </div>
       <div class="detail-row">
-        <span>Previous Hearing</span>
-        <strong>{{ case.prev_hearing_date if case.get('prev_hearing_date') else '—' }}</strong>
+        <span>Previous hearing</span>
+        <strong>{{ case.prev_hearing_date | human_date if case.get('prev_hearing_date') else '—' }}</strong>
       </div>
       <div class="detail-row">
-        <span>Case Added</span>
-        <strong>{{ case.created_at[:10] }}</strong>
+        <span>Case added</span>
+        <strong>{{ case.created_at[:10] | human_date }}</strong>
       </div>
       {% if case.get('updated_at') %}
       <div class="detail-row">
-        <span>Last Updated</span>
-        <strong>{{ case.updated_at[:10] }}</strong>
+        <span>Last updated</span>
+        <strong>{{ case.updated_at[:10] | human_date }}</strong>
       </div>
       {% endif %}
     </div>
 
     <!-- Documents & Reminders -->
     <div class="detail-section">
-      <div class="section-label"><i class="fa-solid fa-paperclip"></i> Documents & Reminders</div>
+      <div class="section-label"><i class="fa-solid fa-paperclip"></i> Documents and reminders</div>
       <div class="detail-row">
-        <span>Files Uploaded</span>
+        <span>Files uploaded</span>
         <strong>{{ documents | length }}</strong>
       </div>
       <div class="detail-row">
         <span>Reminder email</span>
         <strong>
           {% if case.reminder_sent %}
-            <span class="cd-sent"><i class="fa-solid fa-check"></i> Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] }}{% endif %}</span>
+            <span class="cd-sent"><i class="fa-solid fa-check"></i> Sent{% if case.get('reminder_sent_at') %} on {{ case.reminder_sent_at[:10] | human_date }}{% endif %}</span>
           {% else %}
             <span class="cd-notsent">Not yet</span>
           {% endif %}
@@ -192,7 +231,7 @@
           {% if not case.get('whatsapp_ok') %}
             <span class="cd-notsent">Client has not agreed</span>
           {% elif case.get('whatsapp_sent_for') and case.get('whatsapp_sent_for') == case.get('hearing_date') %}
-            <span class="cd-sent"><i class="fa-solid fa-check"></i> Marked sent{% if case.get('whatsapp_sent_at') %} on {{ case.whatsapp_sent_at[:10] }}{% endif %}</span>
+            <span class="cd-sent"><i class="fa-solid fa-check"></i> Marked sent{% if case.get('whatsapp_sent_at') %} on {{ case.whatsapp_sent_at[:10] | human_date }}{% endif %}</span>
           {% else %}
             <a href="{{ url_for('whatsapp_reminders') }}" class="link-apple">Not yet — open WhatsApp page</a>
           {% endif %}
@@ -200,9 +239,9 @@
       </div>
       {% if documents %}
       <div class="detail-row">
-        <span>Quick Access</span>
+        <span>Documents</span>
         <a href="{{ url_for('case_documents', case_id=case.id) }}"
-           class="link-apple" style="font-size:13px;">View all docs →</a>
+           class="link-apple" style="font-size:13px;">See all documents</a>
       </div>
       {% endif %}
       {% if case.reminder_sent %}
@@ -211,7 +250,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <button type="submit" class="btn-apple btn-secondary-apple"
                   style="font-size:12px;padding:6px 14px;">
-            <i class="fa-solid fa-rotate-left"></i> Reset Reminder Flag
+            <i class="fa-solid fa-rotate-left"></i> Send reminder again
           </button>
         </form>
       </div>
@@ -223,7 +262,7 @@
   <!-- ── Recent Documents ─────────────────────────────────────────────────── -->
   {% if documents %}
   <div class="detail-section cd-docs-preview">
-    <div class="section-label"><i class="fa-solid fa-file-lines"></i> Recent Documents</div>
+    <div class="section-label"><i class="fa-solid fa-file-lines"></i> Recent documents</div>
     {% for doc in documents[-3:] | reverse %}
     <div class="detail-row">
       <span>
@@ -235,14 +274,14 @@
       <div class="cd-doc-actions">
         <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
         <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
-           class="action-btn" title="Download"><i class="fa-solid fa-download"></i></a>
+           class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Download</a>
       </div>
     </div>
     {% endfor %}
     {% if documents | length > 3 %}
     <div class="cd-more-docs">
       <a href="{{ url_for('case_documents', case_id=case.id) }}" class="link-apple">
-        + {{ (documents | length) - 3 }} more document(s) →
+        See {{ (documents | length) - 3 }} more document{{ '' if (documents | length) - 3 == 1 else 's' }}
       </a>
     </div>
     {% endif %}
@@ -259,7 +298,7 @@
 
   <!-- ── Case history ─────────────────────────────────────────────────────── -->
   <div class="detail-section" id="history">
-    <div class="section-label"><i class="fa-solid fa-clock-rotate-left"></i> Case History</div>
+    <div class="section-label"><i class="fa-solid fa-clock-rotate-left"></i> Case history</div>
     <form method="POST" action="{{ url_for('add_case_note', case_id=case.id) }}" class="history-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <textarea name="note" class="form-control-apple" rows="2" maxlength="1000"
@@ -274,10 +313,10 @@
           <span class="history-kind">{{ {'note': 'Note', 'created': 'Added', 'hearing': 'Hearing', 'status': 'Status',
                                          'stage': 'Stage', 'court': 'Court', 'client': 'Client',
                                          'email_problem': 'Email problem', 'whatsapp': 'WhatsApp'}.get(ev.kind, 'Update') }}</span>
-          <time>{{ ev.created_at[:16] }}</time>
+          <time>{{ ev.created_at[:10] | human_date }}, {{ ev.created_at[11:16] | human_time }}</time>
           {% if ev.kind == 'note' %}
           <form method="POST" action="{{ url_for('delete_case_note_route', case_id=case.id, event_id=ev.id) }}"
-                class="history-delete" data-confirm="Delete this note?">
+                class="history-delete" data-confirm="Delete this note?" data-confirm-title="Delete note" data-confirm-ok="Delete note" data-confirm-danger>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <button type="submit" class="action-btn danger" title="Delete note" aria-label="Delete note"><i class="fa-solid fa-trash"></i></button>
           </form>
@@ -294,20 +333,4 @@
 
 </div>
 
-<!-- Hidden delete form -->
-<form id="cd-delete-form" method="POST" style="display:none;">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-</form>
-{% endblock %}
-
-{% block extra_js %}
-<script nonce="{{ csp_nonce }}">
-  document.querySelector('.js-cd-delete').addEventListener('click', function () {
-    if (confirm('Delete this case and ALL its documents?\nThis cannot be undone.')) {
-      var form = document.getElementById('cd-delete-form');
-      form.action = this.getAttribute('data-url');
-      form.submit();
-    }
-  });
-</script>
 {% endblock %}

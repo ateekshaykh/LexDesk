@@ -6,224 +6,209 @@
 
   {% from "_macros.html" import breadcrumbs %}
   {{ breadcrumbs([("Reminders", None)]) }}
-  <h1 class="page-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> Hearing Reminder Service</h1><br>
-  <p class="page-subtitle" style="margin-top:-1.5rem;">
-    Emails clients a reminder before their scheduled hearings.
-  </p>
+  <h1 class="page-title">Reminders</h1>
+  <p class="page-subtitle">LexDesk emails your clients before each hearing, so you don't have to chase them.</p>
 
-  <!-- ── Status Banner ──────────────────────────────────────────────────── -->
-  {% if cfg.reminders_enabled %}
+  <!-- ── Status ─────────────────────────────────────────────────────────── -->
+  {% if email_unverified %}
+  <div class="agent-status-bar agent-hold">
+  {% elif cfg.reminders_enabled %}
   <div class="agent-status-bar agent-on">
   {% else %}
   <div class="agent-status-bar agent-off">
   {% endif %}
     <div class="agent-status-left">
-      {% if cfg.reminders_enabled %}
-      <div class="agent-pulse pulse-green"></div>
-      {% else %}
-      <div class="agent-pulse pulse-grey"></div>
-      {% endif %}
+      <div class="agent-pulse {% if email_unverified %}pulse-amber{% elif cfg.reminders_enabled %}pulse-green{% else %}pulse-grey{% endif %}"></div>
       <div>
         <div class="agent-status-title">
-          {% if email_unverified %}Waiting for email verification{% elif cfg.reminders_enabled %}Service is Running{% else %}Service is Paused{% endif %}
+          {% if email_unverified %}Reminders are on hold{% elif cfg.reminders_enabled %}Reminders are on{% else %}Reminders are paused{% endif %}
         </div>
         <div class="agent-status-meta">
-          Checks every hour &nbsp;·&nbsp;
-          Next run:
-          {% if next_run %}{{ next_run.strftime('%d %b %Y, %H:%M') }}{% else %}—{% endif %}
-          &nbsp;·&nbsp;
-          Last run: {% if cfg.last_run %}{{ cfg.last_run }}{% else %}Never{% endif %}
+          {% if email_unverified %}
+            Verify your email address and they start automatically. Use “Resend email” at the top of the page.
+          {% else %}
+            LexDesk checks every hour.
+            {% if next_run %}Next check {{ next_run.strftime('%Y-%m-%d') | human_date }}, {{ next_run.strftime('%H:%M') | human_time }}.{% endif %}
+            {% if cfg.last_run %}Last check {{ cfg.last_run[:10] | human_date }}, {{ cfg.last_run[11:16] | human_time }}.{% endif %}
+          {% endif %}
         </div>
       </div>
     </div>
+    {% if not email_unverified %}
     <form method="POST" action="{{ url_for('reminders_toggle') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       {% if cfg.reminders_enabled %}
-      <button type="submit" class="btn-apple btn-pause"><i class="fa-solid fa-pause"></i> Pause</button>
+      <button type="submit" class="btn-apple btn-pause"><i class="fa-solid fa-pause" aria-hidden="true"></i> Pause reminders</button>
       {% else %}
-      <button type="submit" class="btn-apple btn-resume"><i class="fa-solid fa-play"></i> Enable</button>
+      <button type="submit" class="btn-apple btn-resume"><i class="fa-solid fa-play" aria-hidden="true"></i> Turn reminders on</button>
       {% endif %}
     </form>
+    {% endif %}
   </div>
 
   <!-- ── Stats ──────────────────────────────────────────────────────────── -->
-  <div class="stats-row" style="margin-top:1.25rem;">
+  <div class="stats-row stats-compact" style="margin-top:1.25rem;">
     <div class="stat-card">
-      <div class="stat-icon stat-green"><i class="fa-solid fa-paper-plane"></i></div>
-      <div class="stat-label">Emails Sent</div>
+      <div class="stat-label">Emails sent</div>
       <div class="stat-value stat-green">{{ total_sent }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-grey"><i class="fa-solid fa-forward-step"></i></div>
-      <div class="stat-label">Skipped</div>
+      <div class="stat-label">Not due yet or skipped</div>
       <div class="stat-value stat-grey">{{ total_skipped }}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon stat-red"><i class="fa-solid fa-circle-xmark"></i></div>
       <div class="stat-label">Failed</div>
-      <div class="stat-value stat-red">{{ total_failed }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon stat-blue"><i class="fa-solid fa-flask"></i></div>
-      <div class="stat-label">Dry Runs</div>
-      <div class="stat-value stat-blue">{{ total_dry }}</div>
+      <div class="stat-value {% if total_failed %}stat-red{% else %}stat-grey{% endif %}">{{ total_failed }}</div>
     </div>
   </div>
 
   <!-- ── Two Column Grid ────────────────────────────────────────────────── -->
   <div class="agent-grid">
 
-    <!-- Left: Trigger + Pending -->
     <div class="agent-col">
 
       <!-- WhatsApp -->
       <div class="profile-card">
-        <div class="section-label"><i class="fa-brands fa-whatsapp"></i> WhatsApp reminders</div>
+        <div class="section-label"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp reminders</div>
         <p class="agent-hint">
-          Send a ready-made reminder from your own WhatsApp, one tap per client.
+          For clients who prefer WhatsApp. LexDesk lists who is due and has the message ready. You send it from your own WhatsApp.
         </p>
-        <a href="{{ url_for('whatsapp_reminders') }}" class="btn-apple btn-secondary-apple btn-sm">
-          <i class="fa-brands fa-whatsapp"></i> Open WhatsApp reminders
+        <a href="{{ url_for('whatsapp_reminders') }}" class="btn-apple btn-wa btn-sm">
+          <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Open WhatsApp reminders
         </a>
       </div>
 
-      <!-- Manual Trigger -->
-      <div class="profile-card">
-        <div class="section-label"><i class="fa-solid fa-bolt"></i> Manual Trigger</div>
-        <p class="agent-hint">
-          Use <strong>Dry Run</strong> to test which cases would receive reminders
-          without actually sending any emails.
-          Use <strong>Live Run</strong> to send real emails.
-        </p>
-        <div class="agent-trigger-btns">
-          <form method="POST" action="{{ url_for('reminders_run_now') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <input type="hidden" name="dry_run" value="1" />
-            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
-              <i class="fa-solid fa-flask"></i> Dry Run
-            </button>
-          </form>
-          <form method="POST" action="{{ url_for('reminders_run_now') }}"
-                data-confirm="This will send REAL emails to clients. Continue?">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <input type="hidden" name="dry_run" value="0" />
-            <button type="submit" class="btn-apple btn-primary-apple btn-sm">
-              <i class="fa-solid fa-paper-plane"></i> Send Emails
-            </button>
-          </form>
-        </div>
-      </div>
-
-      <!-- Pending -->
+      <!-- Coming up -->
       <div class="profile-card">
         <div class="section-label">
-          <i class="fa-solid fa-hourglass-half"></i> Pending Reminders
-          <span class="section-label-note">Active cases not yet reminded</span>
+          <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Waiting to be reminded
+          <span class="section-label-note">Active cases whose client has not been emailed yet</span>
         </div>
 
         {% if upcoming_pending %}
           {% for case in upcoming_pending %}
           <div class="detail-row pending-row">
             <div>
-              <div class="pending-title">{{ case.title }}</div>
-              <div class="pending-meta">{{ case.client_name }} · {{ case.client_phone }}</div>
+              <a href="{{ url_for('view_case', case_id=case.id) }}" class="pending-title case-title-link">{{ case.title }}</a>
+              <div class="pending-meta">{{ case.client_name }}{% if case.client_phone %} · {{ case.client_phone }}{% endif %}</div>
             </div>
             <div class="pending-date">
               {% if case.hours_away >= 0 %}
                 <span class="{% if case.hours_away <= 24 %}date-urgent{% else %}date-normal{% endif %}">
-                  {{ case.hearing_date }}
-                  {% if case.time_display %}
-                    <span class="date-time-display">@ {{ case.time_display }}</span>
-                  {% endif %}
+                  {{ case.hearing_date | human_date }}
+                  {% if case.time_display %}<span class="date-time-display">at {{ case.hearing_time | human_time }}</span>{% endif %}
                 </span>
-                <span class="date-hours">
-                  {% if case.hours_away < 1 %}
-                    {{ (case.hours_away * 60) | round | int }} min away
-                  {% elif case.hours_away < 24 %}
-                    {{ case.hours_away }}h away
-                  {% else %}
-                    {{ (case.hours_away / 24) | round(1) }} days away
-                  {% endif %}
-                </span>
+                <span class="date-hours">{{ case.hearing_date | when_label }}</span>
               {% else %}
-                <span class="date-overdue">
-                  Overdue by {{ (case.hours_away * -1) | round(1) }}h
-                </span>
+                <span class="date-overdue">Hearing date passed {{ case.hours_away | hours_text }} ago</span>
+                <a href="{{ url_for('view_case', case_id=case.id) }}#update-hearing" class="link-apple date-hours">Set the next date</a>
               {% endif %}
             </div>
           </div>
           {% endfor %}
         {% else %}
           <div class="empty-pending">
-            <i class="fa-solid fa-circle-check"></i> No pending reminders — all caught up.
+            <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Everyone is up to date. No reminders are waiting.
           </div>
         {% endif %}
       </div>
 
     </div>
 
-    <!-- Right: Config -->
+    <!-- Right: timing -->
     <div class="agent-col">
       <div class="profile-card">
-        <div class="section-label"><i class="fa-solid fa-gear"></i> Configuration</div>
+        <div class="section-label"><i class="fa-solid fa-clock" aria-hidden="true"></i> When to remind clients</div>
 
         <form method="POST" action="{{ url_for('reminders_config_save') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
-          <!-- Timing -->
           <div class="form-group">
-            <label class="form-label" for="reminder_hours_before">
-              First Reminder — Hours Before Hearing
-            </label>
+            <label class="form-label" for="reminder_hours_before">First reminder: hours before the hearing</label>
             <input class="form-control-apple" type="number"
                    id="reminder_hours_before" name="reminder_hours_before"
                    min="1" max="168" value="{{ cfg.reminder_hours_before }}" />
-            <p class="field-hint">Default 24h. Set 48 for two days before, etc.</p>
+            <p class="field-hint">24 means the day before. Use 48 for two days before.</p>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="second_reminder_hours">
-              Second Reminder — Hours Before Hearing
-            </label>
+            <label class="form-label" for="second_reminder_hours">Second reminder: hours before the hearing</label>
             <input class="form-control-apple" type="number"
                    id="second_reminder_hours" name="second_reminder_hours"
                    min="0" max="24" value="{{ cfg.second_reminder_hours }}" />
-            <p class="field-hint">Set 0 to disable. E.g. 2 = urgent reminder 2h before.</p>
+            <p class="field-hint">Optional. 2 sends a last reminder 2 hours before. Enter 0 for no second reminder.</p>
           </div>
 
           <div style="border-top:1px solid var(--border);margin:1.25rem 0;"></div>
 
           <div class="form-group">
-            <div class="form-label" id="service-status-label">Service Status</div>
+            <div class="form-label" id="service-status-label">Email reminders</div>
             <div class="radio-group" role="radiogroup" aria-labelledby="service-status-label">
               <label class="radio-label">
                 <input type="radio" name="reminders_enabled" value="1"
                        {% if cfg.reminders_enabled %}checked{% endif %} />
-                Enabled
+                On
               </label>
               <label class="radio-label">
                 <input type="radio" name="reminders_enabled" value="0"
                        {% if not cfg.reminders_enabled %}checked{% endif %} />
-                Disabled
+                Paused
               </label>
             </div>
           </div>
 
           <button type="submit" class="btn-apple btn-primary-apple btn-save">
-            <i class="fa-solid fa-floppy-disk"></i> Save Configuration
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save timing
           </button>
         </form>
 
-        <div style="border-top:1px solid var(--border);margin:1.25rem 0;"></div>
+        <div class="agent-who">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <span>Emails go to clients of <strong>active</strong> cases that have a hearing date and a client email.
+            They are sent as <strong>{{ shared_sender_name }}</strong>, and replies come to your own email address.</span>
+        </div>
+      </div>
+    </div>
 
-        <!-- Brevo: the lawyer's own account -->
-        <div class="section-label" style="margin-bottom:.75rem;"><i class="fa-solid fa-envelope"></i> Email Sender</div>
+  </div>
+
+  <!-- ── Advanced ───────────────────────────────────────────────────────── -->
+  <details class="adv-card">
+    <summary><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> Advanced <span class="opt">test run, your own sending address, why a reminder is skipped</span></summary>
+
+    <div class="adv-body">
+
+      <div class="adv-block">
+        <h3 class="adv-title">Test run</h3>
+        <p class="agent-hint">
+          <strong>Preview</strong> shows who would be emailed right now, without sending anything.
+          <strong>Send now</strong> emails clients immediately instead of waiting for the next hourly check.
+        </p>
+        <div class="agent-trigger-btns">
+          <form method="POST" action="{{ url_for('reminders_run_now') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="dry_run" value="1" />
+            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+              <i class="fa-solid fa-eye" aria-hidden="true"></i> Preview, send nothing
+            </button>
+          </form>
+          <form method="POST" action="{{ url_for('reminders_run_now') }}"
+                data-confirm="This sends real emails to your clients now. Continue?"
+                data-confirm-title="Send emails now?" data-confirm-ok="Send emails">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="dry_run" value="0" />
+            <button type="submit" class="btn-apple btn-primary-apple btn-sm">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send now
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="adv-block">
+        <h3 class="adv-title">Send from your own email address</h3>
         <div class="setup-hint">
-          <strong>Nothing to set up:</strong> by default your reminders are sent through LexDesk,
-          shown to clients as <strong>{{ shared_sender_name }}</strong>. Clients' replies go to
-          <strong>your</strong> email address.<br><br>
-          <strong>Optional:</strong> to send from your own address (or if you send a lot), connect
-          your own free account at
+          <strong>Most people don't need this.</strong> By default your reminders are sent through LexDesk.
+          To send from your own address instead (or if you send a lot), connect your own free account at
           <a href="https://app.brevo.com" target="_blank" rel="noopener" class="link-apple">app.brevo.com</a>:
           verify your sender email under <strong>Settings → Senders &amp; IP</strong>, create an API key
           under <strong>Settings → SMTP &amp; API → API Keys</strong>, and paste it below. Your key is
@@ -232,11 +217,11 @@
 
         <div class="detail-section" style="margin-bottom:1rem;">
           <div class="detail-row">
-            <span>Status</span>
+            <span>Sending through</span>
             {% if cfg.brevo_api_key and cfg.brevo_sender_email %}
-              <strong class="cd-sent"><i class="fa-solid fa-check"></i> Using your own Brevo account</strong>
+              <strong class="cd-sent"><i class="fa-solid fa-check" aria-hidden="true"></i> Your own Brevo account</strong>
             {% else %}
-              <strong class="cd-sent"><i class="fa-solid fa-check"></i> Using the shared LexDesk sender</strong>
+              <strong class="cd-sent"><i class="fa-solid fa-check" aria-hidden="true"></i> The shared LexDesk sender</strong>
             {% endif %}
           </div>
         </div>
@@ -259,7 +244,7 @@
                    maxlength="80" value="{{ cfg.brevo_sender_name if cfg.brevo_api_key else '' }}" placeholder="Your name or firm" />
           </div>
           <button type="submit" class="btn-apple btn-primary-apple btn-save">
-            <i class="fa-solid fa-floppy-disk"></i> Save My Brevo Account
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save my Brevo account
           </button>
         </form>
 
@@ -267,86 +252,80 @@
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem;">
           <form method="POST" action="{{ url_for('reminders_brevo_test') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <button type="submit" class="btn-apple"><i class="fa-solid fa-paper-plane"></i> Send test email to me</button>
+            <button type="submit" class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send a test email to me</button>
           </form>
           <form method="POST" action="{{ url_for('reminders_brevo_save') }}"
-                onsubmit="return confirm('Remove your Brevo account? Reminders will go out through the shared LexDesk sender instead.');">
+                data-confirm="Remove your Brevo account? Reminders will go out through the shared LexDesk sender instead."
+                data-confirm-title="Remove Brevo account?" data-confirm-ok="Remove" data-confirm-danger>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="action" value="remove" />
-            <button type="submit" class="btn-apple"><i class="fa-solid fa-trash"></i> Remove</button>
+            <button type="submit" class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove</button>
           </form>
         </div>
         {% endif %}
-
-        <!-- Condition list -->
-        <div class="rules-section">
-          <div class="section-label"><i class="fa-solid fa-magnifying-glass"></i> Conditions Checked Before Sending</div>
-          {% set conditions = [
-            ("C1", "Case status is Active"),
-            ("C2", "Hearing date is set"),
-            ("C3", "Client email address is set"),
-            ("C4", "Hearing is within the reminder window (future only)"),
-            ("C5", "Reminder has not already been sent for this hearing"),
-            ("C6", "Reminder service is enabled")
-          ] %}
-          {% for code, cond in conditions %}
-          <div class="rule-row">
-            <span class="rule-badge">{{ code }}</span>
-            <span class="rule-text">{{ cond }}</span>
-          </div>
-          {% endfor %}
-        </div>
-
       </div>
-    </div>
 
-  </div>
+      <div class="adv-block">
+        <h3 class="adv-title">When is a reminder skipped?</h3>
+        <p class="agent-hint">A client is only emailed when all of these are true:</p>
+        <ul class="adv-list">
+          <li>The case status is Active</li>
+          <li>The case has a hearing date</li>
+          <li>The case has a client email address</li>
+          <li>The hearing is inside the reminder window (not already past)</li>
+          <li>This hearing hasn't been reminded already</li>
+          <li>Reminders are turned on</li>
+        </ul>
+      </div>
+
+    </div>
+  </details>
 
   <!-- ── Activity Log ───────────────────────────────────────────────────── -->
   <div class="log-section">
     <h2 class="log-title">
-      Activity Log
-      <span class="log-subtitle">(last 20 entries)</span>
+      Recent activity
+      <span class="log-subtitle">(last 20)</span>
     </h2>
 
     <div class="table-card">
       <table>
         <thead>
           <tr>
-            <th>Time</th>
+            <th>When</th>
             <th>Case</th>
             <th>Client</th>
             <th>Email</th>
-            <th>Status</th>
-            <th>Message</th>
+            <th>Result</th>
+            <th>Details</th>
           </tr>
         </thead>
         <tbody>
           {% if recent_log %}
             {% for log in recent_log %}
             <tr>
-              <td class="log-time">{{ log.timestamp }}</td>
+              <td class="log-time">{{ log.timestamp[:10] | human_date }}, {{ log.timestamp[11:16] | human_time }}</td>
               <td class="log-case">{{ log.case_title }}</td>
               <td class="log-client">{{ log.client_name }}</td>
               <td class="log-phone">{{ log.client_email }}</td>
               <td>
                 {% if log.status == 'sent' %}
-                  <span class="status-badge status-active">sent</span>
+                  <span class="status-badge status-active">Sent</span>
                 {% elif log.status == 'failed' %}
-                  <span class="status-badge status-adjourned">failed</span>
+                  <span class="status-badge status-adjourned">Failed</span>
                 {% elif log.status == 'dry_run' %}
-                  <span class="status-badge status-pending">dry run</span>
+                  <span class="status-badge status-pending">Test run</span>
                 {% else %}
-                  <span class="status-badge status-closed">skipped</span>
+                  <span class="status-badge status-closed">Skipped</span>
                 {% endif %}
               </td>
-              <td class="log-msg" title="{{ log.message }}">{{ log.message }}</td>
+              <td class="log-msg" title="{{ log.message }}">{{ log.message | log_message }}</td>
             </tr>
             {% endfor %}
           {% else %}
             <tr>
               <td colspan="6" class="log-empty">
-                <i class="fa-solid fa-clipboard-list"></i> No activity yet. Run a check to see logs here.
+                <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Nothing yet. Each reminder LexDesk sends will be listed here.
               </td>
             </tr>
           {% endif %}
