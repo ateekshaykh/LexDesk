@@ -70,12 +70,32 @@ class Env:
             password=generate_password_hash(PASSWORD),
         )
         self.cases = []
+        self.deleted = []         # soft-deleted cases, kept for Undo
+        self.settings = {}
         self.events = []          # (case_id, kind, summary)
         self.problems = {}
         self.documents = {}       # case_id -> [(meta, bytes)]
         self.saved_docs = []
         self.deleted_accounts = []
         self.delivery_reports = []
+
+
+def _soft_delete(e, cid):
+    for c in list(e.cases):
+        if c["id"] == cid:
+            e.cases.remove(c)
+            e.deleted.append(c)
+            return True
+    return False
+
+
+def _restore(e, cid):
+    for c in list(e.deleted):
+        if c["id"] == cid:
+            e.deleted.remove(c)
+            e.cases.append(c)
+            return True
+    return False
 
 
 def database_patches(e):
@@ -103,6 +123,10 @@ def database_patches(e):
         "load_cases_for_lawyer":    lambda lid: ordered(),
         "get_case_by_id":           lambda cid, lid: next((c for c in e.cases if c["id"] == cid), None),
         "doc_count_by_case":        lambda lid: {},
+        "get_lawyer_setting":       lambda lid, key, default="": e.settings.get(key, default),
+        "set_lawyer_setting":       lambda lid, key, value: e.settings.__setitem__(key, value),
+        "db_delete_case":           lambda cid, lid: _soft_delete(e, cid),
+        "restore_case":             lambda cid, lid: _restore(e, cid),
         "update_case":              lambda updated, lid: True,
         "add_case_event":           lambda cid, lid, kind, summary: e.events.append((cid, kind, summary)),
         "case_events_for":          events_for,

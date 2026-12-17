@@ -113,7 +113,7 @@ def test_deleting_a_case_asks_first_in_a_lexdesk_dialog(live, page):
     page.goto(server.url + "/cases/c3")
     page.click("button:has-text('Delete')")
     assert page.locator("#confirm-modal").is_visible()
-    assert "cannot be undone" in page.locator("#confirm-text").inner_text()
+    assert "undo this for 15 minutes" in page.locator("#confirm-text").inner_text()
     page.click("#confirm-modal [data-confirm-cancel]")
     assert not page.locator("#confirm-modal").is_visible()
     assert any(c["id"] == "c3" for c in env.cases)           # cancelled: still there
@@ -122,6 +122,15 @@ def test_deleting_a_case_asks_first_in_a_lexdesk_dialog(live, page):
     page.click("#confirm-ok")
     page.wait_for_url("**/dashboard")
     assert not any(c["id"] == "c3" for c in env.cases)       # confirmed: gone
+
+    bar = page.locator(".undo-bar")                          # ...but it can be brought back
+    assert "was deleted" in bar.inner_text()
+    page.goto(server.url + "/reminders")
+    assert page.locator(".undo-bar").is_visible()            # the bar follows you to other pages
+    page.click(".undo-btn")
+    page.wait_for_url("**/cases/c3")
+    assert any(c["id"] == "c3" for c in env.cases)
+    assert page.locator(".undo-bar").count() == 0
 
 
 def test_help_in_the_top_bar_opens_the_guide(live, page):

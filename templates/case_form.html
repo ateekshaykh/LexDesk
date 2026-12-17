@@ -16,14 +16,9 @@
                  else [(case.title, url_for('view_case', case_id=case.id)), ("Edit", None)]) }}
   <h1 class="page-title">{{ action }} case</h1>
   <p class="page-subtitle">
-    {% if action == "Add" %}Start with the basics. You can add the rest any time.
+    {% if action == "Add" %}Fill in the case and client details below.
     {% else %}Update the case information.{% endif %}
   </p>
-
-  {% set more_filled = case.get('case_number') or case.get('fir_number') or case.get('court_number')
-                       or case.get('prev_hearing_date') or case.get('stage') or case.get('client_fees')
-                       or case.get('client_address') or case.get('remarks')
-                       or case.get('status', 'Active') != 'Active' %}
 
   <div class="profile-card">
     <form method="POST" novalidate>
@@ -92,8 +87,8 @@
       </div>
 
       <!-- ── Everything else ────────────────────────────────────────────── -->
-      <details class="more-details" {% if more_filled or action == 'Edit' %}open{% endif %}>
-        <summary><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> More details <span class="opt">(optional)</span></summary>
+      <details class="more-details" open>
+        <summary><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> Case and filing details</summary>
 
         <div class="form-row">
           <div class="form-group">

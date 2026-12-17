@@ -123,12 +123,75 @@ def test_only_own_notes_can_be_deleted():
     assert database.delete_case_note(events["note"], "c1", "a") is True
 
 
-def test_deleting_a_case_deletes_its_history():
+def _age_deletion(case_id, minutes):
+    """Pretend the case was deleted `minutes` ago."""
+    conn = database.get_conn()
+    with conn, conn.cursor() as cur:
+        cur.execute("UPDATE cases SET deleted_at = now() - make_interval(mins => %s) WHERE id = %s",
+                    (minutes, case_id))
+    conn.close()
+
+
+def test_deleting_a_case_deletes_its_history_once_the_undo_window_closes():
     _lawyer("a")
     _case("c1", "a")
     database.add_case_event("c1", "a", "note", "x")
     database.delete_case("c1", "a")
-    assert _count("case_events") == 0
+    assert _count("case_events") == 1                     # kept for now, so Undo is complete
+    _age_deletion("c1", database.UNDO_MINUTES + 1)
+    assert database.purge_deleted_cases() == 1
+    assert _count("case_events") == 0 and _count("cases") == 0
+
+
+# ── delete with Undo ──────────────────────────────────────────────────────────
+
+def test_a_deleted_case_disappears_everywhere_but_can_be_restored():
+    _lawyer("a")
+    _case("c1", "a")
+    database.append_reminder_log("c1", "t", "Client", "client@example.com", "sent", "ok")
+    database.insert_doc_within_quota(
+        dict(id="d1", case_id="c1", orig_name="f.pdf", stored_name="s", label="f", ext="pdf",
+             size_bytes=3, uploaded_at="2026-01-01 10:00:00"), b"abc", "a", 10**6, 10**9)
+    assert database.delete_case("c1", "a") is True
+    assert database.delete_case("c1", "a") is False                    # already deleted
+    assert database.get_case_by_id("c1", "a") is None
+    assert database.load_cases_for_lawyer("a") == [] and database.load_all_cases() == []
+    assert database.docs_for_case("c1", "a") == [] and database.get_doc_by_id("d1", "a") is None
+    assert database.get_doc_bytes("d1", "a") == (None, None)
+    assert database.doc_count_by_case("a") == {}
+    assert database.load_reminders("a") == [] and database.all_reminders("a") == []
+
+    assert database.restore_case("c1", "b") is False                   # not theirs
+    assert database.restore_case("c1", "a") is True
+    assert database.get_case_by_id("c1", "a")["title"] == "Case c1"
+    assert len(database.docs_for_case("c1", "a")) == 1
+    assert len(database.load_reminders("a")) == 1
+    assert database.restore_case("c1", "a") is False                   # nothing left to restore
+
+
+def test_undo_is_refused_after_the_window_and_purge_removes_everything():
+    _lawyer("a")
+    _case("c1", "a")
+    _case("c2", "a")
+    database.append_reminder_log("c1", "t", "Client", "client@example.com", "sent", "ok")
+    database.delete_case("c1", "a")
+    database.delete_case("c2", "a")
+    _age_deletion("c1", database.UNDO_MINUTES + 1)
+    assert database.restore_case("c1", "a") is False
+    assert database.purge_deleted_cases() == 1                         # c2 is still inside its window
+    assert _count("cases", id="c1") == 0 and _count("reminder_log", case_id="c1") == 0
+    assert _count("cases", id="c2") == 1 and database.restore_case("c2", "a") is True
+
+
+def test_deleting_one_case_also_clears_other_peoples_expired_deletions():
+    _lawyer("a")
+    _lawyer("b")
+    _case("c1", "a")
+    _case("c2", "b")
+    database.delete_case("c1", "a")
+    _age_deletion("c1", database.UNDO_MINUTES + 5)
+    database.delete_case("c2", "b")
+    assert _count("cases", id="c1") == 0
 
 
 # ── delivery reports ──────────────────────────────────────────────────────────

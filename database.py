@@ -297,6 +297,10 @@ def init_db():
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS whatsapp_sent_for TEXT;
     ALTER TABLE cases ADD COLUMN IF NOT EXISTS whatsapp_sent_at  TEXT;
 
+    -- Deleting a case only hides it for a short while so it can be restored (Undo).
+    -- purge_deleted_cases() removes it for good once UNDO_MINUTES have passed.
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
     CREATE TABLE IF NOT EXISTS documents (
         id          TEXT PRIMARY KEY,
         case_id     TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
@@ -609,6 +613,7 @@ def load_all_cases():
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT * FROM cases
+                WHERE deleted_at IS NULL
                 ORDER BY COALESCE(hearing_date,'9999-99-99'), created_at
             """)
             return _rows(cur.fetchall())
@@ -622,7 +627,7 @@ def load_cases_for_lawyer(lawyer_id: str):
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT * FROM cases
-                WHERE lawyer_id = %s
+                WHERE lawyer_id = %s AND deleted_at IS NULL
                 ORDER BY COALESCE(hearing_date,'9999-99-99'), created_at
             """, (lawyer_id,))
             return _rows(cur.fetchall())
@@ -635,7 +640,7 @@ def get_case_by_id(case_id: str, lawyer_id: str):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM cases WHERE id = %s AND lawyer_id = %s",
+            cur.execute("SELECT * FROM cases WHERE id = %s AND lawyer_id = %s AND deleted_at IS NULL",
                         (case_id, lawyer_id))
             return _row(cur.fetchone())
     finally:
@@ -750,21 +755,66 @@ def update_case(case: dict, lawyer_id: str) -> bool:
         conn.close()
 
 
+# How long a deleted case can be brought back. After this the case, its documents,
+# history and reminder log are removed for good.
+UNDO_MINUTES = 15
+
+
 def delete_case(case_id: str, lawyer_id: str) -> bool:
-    """Delete a case owned by lawyer_id — documents cascade-delete via FK, and its
-    reminder-log entries (which hold the client's name and email) go with it.
+    """Delete a case owned by lawyer_id. It is hidden at once and can be restored with
+    restore_case() for UNDO_MINUTES; after that purge_deleted_cases() removes it, its
+    documents and its reminder log (which holds the client's email) for good.
     Returns False if no such case belongs to that lawyer."""
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM cases WHERE id = %s AND lawyer_id = %s",
+                cur.execute("""UPDATE cases SET deleted_at = now()
+                               WHERE id = %s AND lawyer_id = %s AND deleted_at IS NULL""",
                             (case_id, lawyer_id))
                 deleted = cur.rowcount > 0
-                if deleted:
-                    cur.execute("DELETE FROM reminder_log WHERE case_id = %s AND lawyer_id = %s",
-                                (case_id, lawyer_id))
-                return deleted
+    finally:
+        conn.close()
+    if deleted:
+        try:
+            purge_deleted_cases()              # tidy up anyone else's expired deletions too
+        except Exception:
+            pass                               # never fail a delete because of housekeeping
+    return deleted
+
+
+def restore_case(case_id: str, lawyer_id: str) -> bool:
+    """Undo a delete made within the last UNDO_MINUTES. False if it is too late."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""UPDATE cases SET deleted_at = NULL
+                               WHERE id = %s AND lawyer_id = %s
+                                 AND deleted_at IS NOT NULL
+                                 AND deleted_at > now() - make_interval(mins => %s)""",
+                            (case_id, lawyer_id, UNDO_MINUTES))
+                return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def purge_deleted_cases() -> int:
+    """Permanently remove cases deleted more than UNDO_MINUTES ago. Documents, history
+    and email reports cascade via their foreign keys; the reminder log is cleared
+    explicitly. Returns how many cases were removed."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""DELETE FROM reminder_log WHERE case_id IN (
+                                   SELECT id FROM cases
+                                   WHERE deleted_at < now() - make_interval(mins => %s))""",
+                            (UNDO_MINUTES,))
+                cur.execute("""DELETE FROM cases
+                               WHERE deleted_at < now() - make_interval(mins => %s)""",
+                            (UNDO_MINUTES,))
+                return cur.rowcount
     finally:
         conn.close()
 
@@ -882,7 +932,7 @@ def doc_count_by_case(lawyer_id: str) -> dict:
                 SELECT c.id, COUNT(d.id) AS cnt
                 FROM cases c
                 LEFT JOIN documents d ON d.case_id = c.id
-                WHERE c.lawyer_id = %s
+                WHERE c.lawyer_id = %s AND c.deleted_at IS NULL
                 GROUP BY c.id
             """, (lawyer_id,))
             return {row["id"]: int(row["cnt"]) for row in cur.fetchall()}
@@ -905,7 +955,7 @@ def docs_for_case(case_id: str, lawyer_id: str):
                        d.ext, d.size_bytes, d.uploaded_at
                 FROM documents d
                 JOIN cases c ON c.id = d.case_id
-                WHERE d.case_id = %s AND c.lawyer_id = %s
+                WHERE d.case_id = %s AND c.lawyer_id = %s AND c.deleted_at IS NULL
                 ORDER BY d.uploaded_at
             """, (case_id, lawyer_id))
             return _rows(cur.fetchall())
@@ -923,7 +973,7 @@ def get_doc_by_id(doc_id: str, lawyer_id: str):
                        d.ext, d.size_bytes, d.uploaded_at
                 FROM documents d
                 JOIN cases c ON c.id = d.case_id
-                WHERE d.id = %s AND c.lawyer_id = %s
+                WHERE d.id = %s AND c.lawyer_id = %s AND c.deleted_at IS NULL
             """, (doc_id, lawyer_id))
             return _row(cur.fetchone())
     finally:
@@ -939,7 +989,7 @@ def get_doc_bytes(doc_id: str, lawyer_id: str):
                 SELECT d.file_data, d.orig_name
                 FROM documents d
                 JOIN cases c ON c.id = d.case_id
-                WHERE d.id = %s AND c.lawyer_id = %s
+                WHERE d.id = %s AND c.lawyer_id = %s AND c.deleted_at IS NULL
             """, (doc_id, lawyer_id))
             row = cur.fetchone()
             if not row:
@@ -1022,6 +1072,7 @@ def delete_doc(doc_id: str, lawyer_id: str) -> bool:
                     DELETE FROM documents d
                     USING cases c
                     WHERE d.id = %s AND d.case_id = c.id AND c.lawyer_id = %s
+                      AND c.deleted_at IS NULL
                 """, (doc_id, lawyer_id))
                 return cur.rowcount > 0
     finally:
@@ -1051,6 +1102,7 @@ def load_reminders(lawyer_id: str):
                        status, message, api_response, timestamp
                 FROM reminder_log
                 WHERE lawyer_id = %s
+                  AND NOT EXISTS (SELECT 1 FROM cases x WHERE x.id = reminder_log.case_id AND x.deleted_at IS NOT NULL)
                 ORDER BY id DESC LIMIT 200
             """, (lawyer_id,))
             rows = _rows(cur.fetchall())
@@ -1665,6 +1717,7 @@ def email_problems(lawyer_id: str, case_id: str = None) -> dict:
                 WHERE e.lawyer_id = %s
                   AND (%s IS NULL OR e.case_id = %s)
                   AND lower(btrim(c.client_email)) = e.email
+                  AND c.deleted_at IS NULL
                 ORDER BY e.case_id, e.id DESC
             """, (lawyer_id, case_id, case_id))
             return {r["case_id"]: r for r in _rows(cur.fetchall())
@@ -1706,7 +1759,7 @@ def all_case_events(lawyer_id: str):
             cur.execute("""
                 SELECT e.case_id, c.title AS case_title, e.kind, e.summary, e.created_at
                 FROM case_events e JOIN cases c ON c.id = e.case_id
-                WHERE e.lawyer_id = %s ORDER BY e.id
+                WHERE e.lawyer_id = %s AND c.deleted_at IS NULL ORDER BY e.id
             """, (lawyer_id,))
             return _rows(cur.fetchall())
     finally:
@@ -1720,7 +1773,7 @@ def all_reminders(lawyer_id: str):
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT case_title, client_name, client_email, status, message, timestamp
-                FROM reminder_log WHERE lawyer_id = %s ORDER BY id
+                FROM reminder_log WHERE lawyer_id = %s AND NOT EXISTS (SELECT 1 FROM cases x WHERE x.id = reminder_log.case_id AND x.deleted_at IS NOT NULL) ORDER BY id
             """, (lawyer_id,))
             return _rows(cur.fetchall())
     finally:

@@ -52,6 +52,7 @@ from database import (
     save_config,
     load_lawyer_brevo,
     record_email_event,
+    purge_deleted_cases,
 )
 
 # ── Brevo API endpoint ─────────────────────────────────────────────────────────
@@ -1011,6 +1012,10 @@ def run_scheduled_reminders(source="scheduler"):
         return None
     try:
         log.info("Reminder run started", extra={"source": source})
+        try:
+            purge_deleted_cases()              # remove cases whose Undo window has passed
+        except Exception:
+            log.warning("Could not clear expired deleted cases", exc_info=True)
         summary = run_all_reminders()
         totals = {"sent": 0, "skipped": 0, "failed": 0}
         for result in summary.values():

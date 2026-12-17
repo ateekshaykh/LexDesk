@@ -13,31 +13,43 @@
     </p>
   </div>
 
-  {% if not total %}
-  <!-- First visit: three plain steps instead of an empty table -->
-  <section class="start-card" aria-labelledby="start-title">
-    <h2 id="start-title" class="start-title">Let's add your first case</h2>
-    <p class="start-lead">It takes about a minute. LexDesk then keeps the dates and reminds your client.</p>
+  {% if show_checklist %}
+  <!-- Getting started: each step ticks itself when it is really done -->
+  <section class="start-card{% if total %} start-slim{% endif %}" aria-labelledby="start-title">
+    <div class="start-head">
+      <div>
+        <h2 id="start-title" class="start-title">{% if total %}Finish setting up{% else %}Let's add your first case{% endif %}</h2>
+        {% if total %}
+        <p class="start-progress">{{ steps_done }} of {{ steps | length }} done</p>
+        {% else %}
+        <p class="start-lead">It takes about a minute. LexDesk then keeps the dates and reminds your client.</p>
+        {% endif %}
+      </div>
+      {% if total %}
+      <form method="POST" action="{{ url_for('hide_checklist') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <button type="submit" class="start-dismiss">Hide</button>
+      </form>
+      {% endif %}
+    </div>
     <ol class="start-steps">
-      <li>
-        <span class="start-num" aria-hidden="true">1</span>
-        <div><strong>Add a case</strong>
-          <span>The title, court, your client's name and phone, and the next hearing date.</span></div>
+      {% for step in steps %}
+      <li class="{{ 'is-done' if step.done else ('is-next' if step is sameas next_step else '') }}">
+        <span class="start-num" aria-hidden="true">{% if step.done %}<i class="fa-solid fa-check"></i>{% else %}{{ loop.index }}{% endif %}</span>
+        <div><strong>{{ step.title }}{% if step.done %} <span class="visually-hidden">(done)</span>{% endif %}</strong>
+          <span>{{ step.hint }}</span></div>
       </li>
-      <li>
-        <span class="start-num" aria-hidden="true">2</span>
-        <div><strong>Add your client's email</strong>
-          <span>This is what lets LexDesk email them before each hearing. You can add it now or later from the case.</span></div>
-      </li>
-      <li>
-        <span class="start-num" aria-hidden="true">3</span>
-        <div><strong>Send a reminder</strong>
-          <span>Emails go out on their own, once you have verified your email. For WhatsApp, open Reminders and tap Send.</span></div>
-      </li>
+      {% endfor %}
     </ol>
+    {% if not total %}
     <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-lg"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add your first case</a>
+    {% elif next_step %}
+    <a href="{{ next_step.url }}" class="btn-apple btn-primary-apple start-cta">{{ next_step.cta }}</a>
+    {% endif %}
   </section>
-  {% else %}
+  {% endif %}
+
+  {% if total %}
 
   <!-- Today in court -->
   <section class="today-card" aria-labelledby="today-title">
@@ -230,7 +242,7 @@
             <a href="{{ url_for('case_documents', case_id=case.id) }}"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Documents ({{ doc_count }})</a>
             <a href="{{ url_for('edit_case', case_id=case.id) }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit case</a>
             <form method="POST" action="{{ url_for('delete_case', case_id=case.id) }}"
-                  data-confirm="Delete “{{ case.title }}”? Its documents and history are deleted with it. This cannot be undone."
+                  data-confirm="Delete “{{ case.title }}”? Its documents and history go with it. You can undo this for 15 minutes."
                   data-confirm-title="Delete this case?" data-confirm-ok="Delete case" data-confirm-danger>
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <button type="submit" class="more-menu-danger"><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete case</button>

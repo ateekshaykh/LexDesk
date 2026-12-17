@@ -27,7 +27,7 @@
       {% endif %}
     </a>
     <form method="POST" action="{{ url_for('delete_case', case_id=case.id) }}" class="cd-delete-form"
-          data-confirm="Delete “{{ case.title }}”? Its documents and history are deleted with it. This cannot be undone."
+          data-confirm="Delete “{{ case.title }}”? Its documents and history go with it. You can undo this for 15 minutes."
           data-confirm-title="Delete this case?" data-confirm-ok="Delete case" data-confirm-danger>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <button type="submit" class="btn-apple btn-quiet-danger btn-sm">

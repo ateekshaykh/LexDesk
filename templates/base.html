@@ -116,6 +116,28 @@
   </div>
   {% endif %}
 
+  <!-- ── Undo bar: shown after deleting a case, on every page, until the window closes ── -->
+  {% if undo_case %}
+  <div class="undo-wrap">
+    <div class="undo-bar" role="status">
+      <span class="undo-text"><i class="fa-solid fa-trash" aria-hidden="true"></i>
+        <span><strong>“{{ undo_case.title }}” was deleted.</strong>
+        <span class="undo-sub">You can bring it back for {{ undo_minutes }} minutes. After that it is gone for good.</span></span></span>
+      <span class="undo-actions">
+        <form method="POST" action="{{ url_for('restore_case_route', case_id=undo_case.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="undo-btn"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Undo</button>
+        </form>
+        <form method="POST" action="{{ url_for('dismiss_undo') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="next" value="{{ request.path }}" />
+          <button type="submit" class="undo-x" aria-label="Dismiss. The case stays deleted."><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </form>
+      </span>
+    </div>
+  </div>
+  {% endif %}
+
   <!-- ── Flash Messages ──────────────────────────────────────────────────── -->
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}

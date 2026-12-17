@@ -37,7 +37,7 @@ from database import (
     find_valid_email_verification, consume_email_verification, mark_email_verified,
     # cases
     load_cases_for_lawyer, load_all_cases, get_case_by_id,
-    insert_case, update_case, delete_case as db_delete_case,
+    insert_case, update_case, delete_case as db_delete_case, restore_case, UNDO_MINUTES,
     set_reminder_sent, set_second_reminder_sent,
     reset_reminder_flags, doc_count_by_case,
     # case history + email delivery reports
@@ -417,6 +417,19 @@ def inject_verification_state():
                   and request.endpoint != "verify_email")
     return {"email_unverified": unverified,
             "email_unverified_address": lawyer["email"] if unverified else ""}
+
+
+@app.context_processor
+def inject_undo_bar():
+    """After a delete, every page shows an Undo bar until the window closes."""
+    pending = session.get("undo_case")
+    if not pending or "lawyer_id" not in session:
+        return {"undo_case": None}
+    left = pending["until"] - int(time.time())
+    if left <= 0:
+        session.pop("undo_case", None)
+        return {"undo_case": None}
+    return {"undo_case": pending, "undo_minutes": UNDO_MINUTES}
 
 
 @app.context_processor
@@ -1040,11 +1053,35 @@ def dashboard():
     lapsed      = sorted((c for c in open_cases
                           if c.get("hearing_date") and c["hearing_date"] < today_str),
                          key=lambda c: c["hearing_date"], reverse=True)
+    # Getting-started checklist, worked out from the lawyer's real data (nothing extra is
+    # stored except "hide this", so a step ticks itself as soon as it is true).
+    sent_one = any(c.get("reminder_sent") or c.get("second_reminder_sent")
+                   or c.get("whatsapp_sent_at") or c.get("whatsapp_sent_for") for c in cases)
+    no_email = next((c for c in cases if not (c.get("client_email") or "").strip()), None)
+    steps = [
+        {"done": total > 0, "title": "Add a case",
+         "hint": "The title, court, your client's name and phone, and the next hearing date.",
+         "url": url_for("add_case"), "cta": "Add a case"},
+        {"done": total > 0 and no_email is None, "title": "Add your client's email",
+         "hint": "This is what lets LexDesk email them before each hearing."
+                 + (f" “{no_email['title']}” has none yet." if no_email else ""),
+         "url": url_for("edit_case", case_id=no_email["id"]) if no_email else url_for("add_case"),
+         "cta": "Add the email"},
+        {"done": sent_one, "title": "Send a reminder",
+         "hint": "Emails go out on their own once your email is verified. For WhatsApp, open Reminders and tap Send.",
+         "url": url_for("reminders_dashboard"), "cta": "Open Reminders"},
+    ]
+    steps_done = sum(1 for s in steps if s["done"])
+    next_step = next((s for s in steps if not s["done"]), None)
+    hidden = get_lawyer_setting(lid, "checklist_hidden", "") == "1"
+    show_checklist = (total == 0) or (steps_done < len(steps) and not hidden)
+
     hour = local_now().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
 
     return render_template("dashboard.html", lawyer=lawyer, cases=shown,
-                           greeting=greeting, today_cases=today_cases,
+                           show_checklist=show_checklist, steps=steps, steps_done=steps_done,
+                           next_step=next_step, greeting=greeting, today_cases=today_cases,
                            lapsed_cases=lapsed[:5], lapsed_total=len(lapsed),
                            today_long=local_now().strftime(f"%A, {local_now().day} %B"),
                            total=total, active=active, closed=closed,
@@ -1366,10 +1403,42 @@ def delete_case(case_id):
     if not case:
         flash("We couldn't find that case. It may have been deleted.", "error")
         return redirect(url_for("dashboard"))
-    # Documents cascade-delete via FK — no manual cleanup needed
+    # The case is hidden now and removed for good after UNDO_MINUTES (see database.py);
+    # the bar shown on every page until then offers Undo.
     db_delete_case(case_id, lid)
-    flash(f"Case '{case['title']}' deleted.", "success")
+    session["undo_case"] = {"id": case_id, "title": case["title"],
+                            "until": int(time.time()) + UNDO_MINUTES * 60}
     return redirect(url_for("dashboard"))
+
+
+@app.route("/cases/<case_id>/restore", methods=["POST"])
+def restore_case_route(case_id):
+    if login_required(): return redirect(url_for("login"))
+    pending = session.pop("undo_case", None)
+    if restore_case(case_id, session["lawyer_id"]):
+        flash("Your case is back.", "success")
+        return redirect(url_for("view_case", case_id=case_id))
+    title = (pending or {}).get("title")
+    flash(f"It is too late to bring back {'“' + title + '”' if title else 'that case'}: "
+          f"deleted cases can only be restored for {UNDO_MINUTES} minutes.", "error")
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/checklist/hide", methods=["POST"])
+def hide_checklist():
+    if login_required(): return redirect(url_for("login"))
+    set_lawyer_setting(session["lawyer_id"], "checklist_hidden", "1")
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/undo/dismiss", methods=["POST"])
+def dismiss_undo():
+    if login_required(): return redirect(url_for("login"))
+    session.pop("undo_case", None)
+    back = request.form.get("next", "")
+    if not back.startswith("/") or back.startswith("//") or "\\" in back:
+        back = url_for("dashboard")
+    return redirect(back)
 
 
 @app.route("/cases/<case_id>/reset_reminder", methods=["POST"])

@@ -53,10 +53,6 @@ def extra_patches(env):
                 return True
         return False
 
-    def delete_case(cid, lid):
-        before = len(env.cases)
-        env.cases[:] = [c for c in env.cases if c["id"] != cid]
-        return len(env.cases) < before
 
     def set_whatsapp_sent(cid, lid, hearing_date, sent_at):
         for case in env.cases:
@@ -68,7 +64,6 @@ def extra_patches(env):
     return {
         "insert_case": insert_case,
         "update_case": update_case,
-        "db_delete_case": delete_case,
         "set_whatsapp_sent": set_whatsapp_sent,
         "load_config": lambda lid: {
             "reminder_hours_before": 24, "second_reminder_hours": 2,
@@ -78,8 +73,9 @@ def extra_patches(env):
                                               brevo_sender_name=""),
         "load_reminders": lambda lid: [],
         "digest_enabled": lambda lid: settings.get("digest", True),
-        "set_lawyer_setting": lambda lid, key, value: settings.update(digest=value == "true"),
-        "get_lawyer_setting": lambda lid, key, default="": default,
+        "set_lawyer_setting": lambda lid, key, value: (settings.update(digest=value == "true")
+                                                       if key != "checklist_hidden" else env.settings.__setitem__(key, value)),
+        "get_lawyer_setting": lambda lid, key, default="": env.settings.get(key, default),
         "load_lawyer_brevo": lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""},
     }
 

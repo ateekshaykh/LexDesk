@@ -489,3 +489,86 @@ def test_unverified_account_sees_a_slim_bar_and_reminders_on_hold(client, env, r
     html = client.get("/reminders").data.decode()
     assert "Reminders are off until you verify your email" in html
     assert "Reminders are on hold" in html and "pulse-amber" in html
+
+
+# ── delete with Undo ──────────────────────────────────────────────────────────
+
+def test_deleting_a_case_offers_undo_on_every_page(client, env):
+    env.cases = [make_case(1, title="Mehta matter")]
+    r = client.post("/cases/c1/delete")
+    assert r.status_code == 302 and env.cases == [] and [c["id"] for c in env.deleted] == ["c1"]
+    for path in ("/dashboard", "/cases/add", "/profile"):
+        html = client.get(path).data.decode()
+        assert "Mehta matter" in html and "was deleted" in html and "/cases/c1/restore" in html
+
+
+def test_undo_brings_the_case_back_and_clears_the_bar(client, env):
+    env.cases = [make_case(1)]
+    client.post("/cases/c1/delete")
+    r = client.post("/cases/c1/restore")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/cases/c1")
+    assert [c["id"] for c in env.cases] == ["c1"]
+    assert "was deleted" not in client.get("/dashboard").data.decode()
+
+
+def test_undo_too_late_says_so(client, env, monkeypatch):
+    env.cases = [make_case(1, title="Old one")]
+    client.post("/cases/c1/delete")
+    env.deleted.clear()                                    # the purge has removed it
+    client.post("/cases/c1/restore")
+    html = client.get("/dashboard").data.decode()
+    assert "too late" in html and "Old one" in html and env.cases == []
+
+
+def test_the_undo_bar_expires_and_can_be_dismissed(client, env, monkeypatch):
+    env.cases = [make_case(1)]
+    client.post("/cases/c1/delete")
+    r = client.post("/undo/dismiss", data={"next": "/reminders"})
+    assert r.headers["Location"].endswith("/reminders")
+    assert "was deleted" not in client.get("/dashboard").data.decode()
+    client.post("/undo/dismiss", data={"next": "//evil.example"})   # never leaves the site
+    assert "evil" not in client.post("/undo/dismiss", data={"next": "//evil.example"}).headers["Location"]
+
+    env.cases = [make_case(2)]
+    client.post("/cases/c2/delete")
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 16 * 60)
+    assert "was deleted" not in client.get("/dashboard").data.decode()
+
+
+def test_undo_needs_login(anon):
+    assert anon.post("/cases/c1/restore").status_code == 302
+    assert anon.post("/undo/dismiss").status_code == 302
+
+
+# ── getting-started checklist ────────────────────────────────────────────────
+
+def test_checklist_ticks_each_step_from_real_data(client, env):
+    env.cases = [make_case(1, client_email="")]
+    html = client.get("/dashboard").data.decode()
+    assert "Finish setting up" in html and "1 of 3 done" in html
+    assert "has none yet" in html and "/cases/c1/edit" in html          # points at the case missing an email
+    env.cases = [make_case(1, client_email="a@b.co", reminder_sent=False)]
+    assert "2 of 3 done" in client.get("/dashboard").data.decode()
+    env.cases = [make_case(1, client_email="a@b.co", reminder_sent=True)]
+    html = client.get("/dashboard").data.decode()
+    assert "Finish setting up" not in html                              # all done: it goes away
+
+
+def test_a_whatsapp_reminder_also_counts_as_sent(client, env):
+    env.cases = [make_case(1, whatsapp_sent_at="2026-10-14 09:00:00")]
+    assert "Finish setting up" not in client.get("/dashboard").data.decode()
+
+
+def test_checklist_can_be_hidden_and_stays_hidden(client, env):
+    env.cases = [make_case(1, client_email="")]
+    assert "Finish setting up" in client.get("/dashboard").data.decode()
+    client.post("/checklist/hide")
+    assert "Finish setting up" not in client.get("/dashboard").data.decode()
+
+
+def test_checklist_on_an_empty_account_cannot_be_hidden_away(client, env):
+    env.cases = []
+    env.settings["checklist_hidden"] = "1"
+    assert "Add your first case" in client.get("/dashboard").data.decode()
+
