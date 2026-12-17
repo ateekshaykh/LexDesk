@@ -16,11 +16,11 @@
   <!-- Action Buttons -->
   <div class="cd-actions">
     <a href="{{ url_for('edit_case', case_id=case.id) }}"
-       class="btn-apple btn-primary-apple btn-sm"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit case</a>
-    <a href="#update-hearing" class="btn-apple btn-secondary-apple btn-sm">
+       class="btn btn-primary btn-sm"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit case</a>
+    <a href="#update-hearing" class="btn btn-secondary btn-sm">
       <i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Update hearing</a>
     <a href="{{ url_for('case_documents', case_id=case.id) }}"
-       class="btn-apple btn-secondary-apple btn-sm">
+       class="btn btn-secondary btn-sm">
       <i class="fa-solid fa-paperclip" aria-hidden="true"></i> Documents
       {% if documents %}
         <span class="doc-pill">{{ documents | length }}</span>
@@ -30,7 +30,7 @@
           data-confirm="Delete “{{ case.title }}”? Its documents and history go with it. You can undo this for 15 minutes."
           data-confirm-title="Delete this case?" data-confirm-ok="Delete case" data-confirm-danger>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <button type="submit" class="btn-apple btn-quiet-danger btn-sm">
+      <button type="submit" class="btn btn-quiet-danger btn-sm">
         <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
       </button>
     </form>
@@ -102,20 +102,20 @@
       <div class="uh-fields">
         <div class="form-group">
           <label class="form-label" for="uh-date">Next hearing date <span class="req">*</span></label>
-          <input class="form-control-apple" type="date" id="uh-date" name="hearing_date" required />
+          <input class="form-control" type="date" id="uh-date" name="hearing_date" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="uh-time">Time</label>
-          <input class="form-control-apple" type="time" id="uh-time" name="hearing_time"
+          <input class="form-control" type="time" id="uh-time" name="hearing_time"
                  value="{{ case.hearing_time or '' }}" />
         </div>
       </div>
       <div class="form-group">
         <label class="form-label" for="uh-note">What happened today <span class="opt">(optional)</span></label>
-        <input class="form-control-apple" type="text" id="uh-note" name="note" maxlength="1000"
+        <input class="form-control" type="text" id="uh-note" name="note" maxlength="1000"
                placeholder="For example: adjourned, witness absent" />
       </div>
-      <button type="submit" class="btn-apple btn-primary-apple btn-sm">Save next hearing</button>
+      <button type="submit" class="btn btn-primary btn-sm">Save next hearing</button>
     </form>
   </section>
 
@@ -233,7 +233,7 @@
           {% elif case.get('whatsapp_sent_for') and case.get('whatsapp_sent_for') == case.get('hearing_date') %}
             <span class="cd-sent"><i class="fa-solid fa-check"></i> Marked sent{% if case.get('whatsapp_sent_at') %} on {{ case.whatsapp_sent_at[:10] | human_date }}{% endif %}</span>
           {% else %}
-            <a href="{{ url_for('whatsapp_reminders') }}" class="link-apple">Not yet — open WhatsApp page</a>
+            <a href="{{ url_for('whatsapp_reminders') }}" class="text-link">Not yet — open WhatsApp page</a>
           {% endif %}
         </strong>
       </div>
@@ -241,14 +241,14 @@
       <div class="detail-row">
         <span>Documents</span>
         <a href="{{ url_for('case_documents', case_id=case.id) }}"
-           class="link-apple" style="font-size:13px;">See all documents</a>
+           class="text-link" style="font-size:13px;">See all documents</a>
       </div>
       {% endif %}
       {% if case.reminder_sent %}
       <div class="cd-reset-row">
         <form method="POST" action="{{ url_for('reset_reminder', case_id=case.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <button type="submit" class="btn-apple btn-secondary-apple"
+          <button type="submit" class="btn btn-secondary"
                   style="font-size:12px;padding:6px 14px;">
             <i class="fa-solid fa-rotate-left"></i> Send reminder again
           </button>
@@ -274,13 +274,13 @@
       <div class="cd-doc-actions">
         <span class="doc-ext-badge">{{ doc.ext | upper }}</span>
         <a href="{{ url_for('download_doc', doc_id=doc.id) }}"
-           class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Download</a>
+           class="btn btn-secondary btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Download</a>
       </div>
     </div>
     {% endfor %}
     {% if documents | length > 3 %}
     <div class="cd-more-docs">
-      <a href="{{ url_for('case_documents', case_id=case.id) }}" class="link-apple">
+      <a href="{{ url_for('case_documents', case_id=case.id) }}" class="text-link">
         See {{ (documents | length) - 3 }} more document{{ '' if (documents | length) - 3 == 1 else 's' }}
       </a>
     </div>
@@ -301,9 +301,9 @@
     <div class="section-label"><i class="fa-solid fa-clock-rotate-left"></i> Case history</div>
     <form method="POST" action="{{ url_for('add_case_note', case_id=case.id) }}" class="history-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <textarea name="note" class="form-control-apple" rows="2" maxlength="1000"
+      <textarea name="note" class="form-control" rows="2" maxlength="1000"
                 placeholder="Add a note, e.g. what happened at today's hearing" aria-label="New note" required></textarea>
-      <button type="submit" class="btn-apple btn-primary-apple btn-sm">Add note</button>
+      <button type="submit" class="btn btn-primary btn-sm">Add note</button>
     </form>
     {% if history %}
     <ul class="history-list">

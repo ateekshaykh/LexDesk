@@ -29,14 +29,14 @@
 
       <div class="form-group">
         <label class="form-label" for="title">Case title <span class="req">*</span></label>
-        <input class="form-control-apple" type="text" id="title" name="title"
+        <input class="form-control" type="text" id="title" name="title"
                value="{{ case.get('title','') }}"
                placeholder="State vs. Ramesh Kumar – Theft Case" required />
       </div>
 
       <div class="form-group">
         <label class="form-label" for="court_name">Court <span class="req">*</span></label>
-        <input class="form-control-apple" type="text" id="court_name" name="court_name"
+        <input class="form-control" type="text" id="court_name" name="court_name"
                value="{{ case.get('court_name','') }}"
                placeholder="Bombay High Court" required />
       </div>
@@ -44,12 +44,12 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="hearing_date">Next hearing date</label>
-          <input class="form-control-apple" type="date" id="hearing_date" name="hearing_date"
+          <input class="form-control" type="date" id="hearing_date" name="hearing_date"
                  value="{{ case.get('hearing_date','') }}" />
         </div>
         <div class="form-group">
           <label class="form-label" for="hearing_time">Time</label>
-          <input class="form-control-apple" type="time" id="hearing_time" name="hearing_time"
+          <input class="form-control" type="time" id="hearing_time" name="hearing_time"
                  value="{{ case.get('hearing_time','') }}" />
         </div>
       </div>
@@ -61,19 +61,19 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="client_name">Client name <span class="req">*</span></label>
-          <input class="form-control-apple" type="text" id="client_name" name="client_name"
+          <input class="form-control" type="text" id="client_name" name="client_name"
                  value="{{ case.get('client_name','') }}" placeholder="Full name" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="client_phone">Client phone <span class="req">*</span></label>
-          <input class="form-control-apple" type="tel" id="client_phone" name="client_phone"
+          <input class="form-control" type="tel" id="client_phone" name="client_phone"
                  value="{{ case.get('client_phone','') }}" placeholder="+91 98765 43210" required />
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="client_email">Client email <span class="opt">(needed for email reminders)</span></label>
-        <input class="form-control-apple" type="email" id="client_email" name="client_email"
+        <input class="form-control" type="email" id="client_email" name="client_email"
                value="{{ case.get('client_email','') }}" placeholder="client@email.com" />
       </div>
 
@@ -93,12 +93,12 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="case_number">Case number</label>
-            <input class="form-control-apple" type="text" id="case_number" name="case_number"
+            <input class="form-control" type="text" id="case_number" name="case_number"
                    value="{{ case.get('case_number','') }}" placeholder="CRL/1234/2024" />
           </div>
           <div class="form-group">
             <label class="form-label" for="fir_number">FIR number</label>
-            <input class="form-control-apple" type="text" id="fir_number" name="fir_number"
+            <input class="form-control" type="text" id="fir_number" name="fir_number"
                    value="{{ case.get('fir_number','') }}" placeholder="FIR/456/2024" />
           </div>
         </div>
@@ -106,12 +106,12 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="court_number">Court or room number</label>
-            <input class="form-control-apple" type="text" id="court_number" name="court_number"
+            <input class="form-control" type="text" id="court_number" name="court_number"
                    value="{{ case.get('court_number','') }}" placeholder="7" />
           </div>
           <div class="form-group">
             <label class="form-label" for="prev_hearing_date">Previous hearing date</label>
-            <input class="form-control-apple" type="date" id="prev_hearing_date"
+            <input class="form-control" type="date" id="prev_hearing_date"
                    name="prev_hearing_date" value="{{ case.get('prev_hearing_date','') }}" />
           </div>
         </div>
@@ -119,7 +119,7 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="status">Status</label>
-            <select class="form-control-apple" id="status" name="status">
+            <select class="form-control" id="status" name="status">
               {% for s in ['Active', 'Adjourned', 'Closed', 'Pending'] %}
                 <option value="{{ s }}" {% if case.get('status', 'Active') == s %}selected{% endif %}>{{ s }}</option>
               {% endfor %}
@@ -127,7 +127,7 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="stage">Stage</label>
-            <select class="form-control-apple" id="stage" name="stage">
+            <select class="form-control" id="stage" name="stage">
               <option value="">Not set</option>
               {% for st in CASE_STAGES %}
                 {# "Adjourned" and "Closed" are statuses, so they are not offered as stages again #}
@@ -141,32 +141,32 @@
 
         <div class="form-group">
           <label class="form-label" for="client_fees">Fees charged (₹)</label>
-          <input class="form-control-apple" type="number" id="client_fees" name="client_fees"
+          <input class="form-control" type="number" id="client_fees" name="client_fees"
                  value="{{ case.get('client_fees','') }}" placeholder="50000" min="0" step="100" />
         </div>
 
         <div class="form-group">
           <label class="form-label" for="client_address">Client address</label>
-          <textarea class="form-control-apple" id="client_address" name="client_address" rows="2"
+          <textarea class="form-control" id="client_address" name="client_address" rows="2"
                     placeholder="Flat or house no., street, city, state, PIN">{{ case.get('client_address','') }}</textarea>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="remarks">Notes</label>
-          <textarea class="form-control-apple" id="remarks" name="remarks" rows="3"
+          <textarea class="form-control" id="remarks" name="remarks" rows="3"
                     placeholder="Anything else worth remembering about this case">{{ case.get('remarks','') }}</textarea>
         </div>
       </details>
 
       <div class="form-action-row">
-        <button type="submit" class="btn-apple btn-primary-apple btn-save">
+        <button type="submit" class="btn btn-primary btn-save">
           {% if action == 'Edit' %}
             <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save case
           {% else %}
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Add case
           {% endif %}
         </button>
-        <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple">Cancel</a>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Cancel</a>
       </div>
 
     </form>

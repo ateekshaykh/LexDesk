@@ -38,9 +38,9 @@
     <form method="POST" action="{{ url_for('reminders_toggle') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       {% if cfg.reminders_enabled %}
-      <button type="submit" class="btn-apple btn-pause"><i class="fa-solid fa-pause" aria-hidden="true"></i> Pause reminders</button>
+      <button type="submit" class="btn btn-pause"><i class="fa-solid fa-pause" aria-hidden="true"></i> Pause reminders</button>
       {% else %}
-      <button type="submit" class="btn-apple btn-resume"><i class="fa-solid fa-play" aria-hidden="true"></i> Turn reminders on</button>
+      <button type="submit" class="btn btn-resume"><i class="fa-solid fa-play" aria-hidden="true"></i> Turn reminders on</button>
       {% endif %}
     </form>
     {% endif %}
@@ -73,7 +73,7 @@
         <p class="agent-hint">
           For clients who prefer WhatsApp. LexDesk lists who is due and has the message ready. You send it from your own WhatsApp.
         </p>
-        <a href="{{ url_for('whatsapp_reminders') }}" class="btn-apple btn-wa btn-sm">
+        <a href="{{ url_for('whatsapp_reminders') }}" class="btn btn-wa btn-sm">
           <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Open WhatsApp reminders
         </a>
       </div>
@@ -101,7 +101,7 @@
                 <span class="date-hours">{{ case.hearing_date | when_label }}</span>
               {% else %}
                 <span class="date-overdue">Hearing date passed {{ case.hours_away | hours_text }} ago</span>
-                <a href="{{ url_for('view_case', case_id=case.id) }}#update-hearing" class="link-apple date-hours">Set the next date</a>
+                <a href="{{ url_for('view_case', case_id=case.id) }}#update-hearing" class="text-link date-hours">Set the next date</a>
               {% endif %}
             </div>
           </div>
@@ -125,7 +125,7 @@
 
           <div class="form-group">
             <label class="form-label" for="reminder_hours_before">First reminder: hours before the hearing</label>
-            <input class="form-control-apple" type="number"
+            <input class="form-control" type="number"
                    id="reminder_hours_before" name="reminder_hours_before"
                    min="1" max="168" value="{{ cfg.reminder_hours_before }}" />
             <p class="field-hint">24 means the day before. Use 48 for two days before.</p>
@@ -133,7 +133,7 @@
 
           <div class="form-group">
             <label class="form-label" for="second_reminder_hours">Second reminder: hours before the hearing</label>
-            <input class="form-control-apple" type="number"
+            <input class="form-control" type="number"
                    id="second_reminder_hours" name="second_reminder_hours"
                    min="0" max="24" value="{{ cfg.second_reminder_hours }}" />
             <p class="field-hint">Optional. 2 sends a last reminder 2 hours before. Enter 0 for no second reminder.</p>
@@ -157,7 +157,7 @@
             </div>
           </div>
 
-          <button type="submit" class="btn-apple btn-primary-apple btn-save">
+          <button type="submit" class="btn btn-primary btn-save">
             <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save timing
           </button>
         </form>
@@ -188,7 +188,7 @@
           <form method="POST" action="{{ url_for('reminders_run_now') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="dry_run" value="1" />
-            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+            <button type="submit" class="btn btn-secondary btn-sm">
               <i class="fa-solid fa-eye" aria-hidden="true"></i> Preview, send nothing
             </button>
           </form>
@@ -197,7 +197,7 @@
                 data-confirm-title="Send emails now?" data-confirm-ok="Send emails">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="dry_run" value="0" />
-            <button type="submit" class="btn-apple btn-primary-apple btn-sm">
+            <button type="submit" class="btn btn-primary btn-sm">
               <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send now
             </button>
           </form>
@@ -209,7 +209,7 @@
         <div class="setup-hint">
           <strong>Most people don't need this.</strong> By default your reminders are sent through LexDesk.
           To send from your own address instead (or if you send a lot), connect your own free account at
-          <a href="https://app.brevo.com" target="_blank" rel="noopener" class="link-apple">app.brevo.com</a>:
+          <a href="https://app.brevo.com" target="_blank" rel="noopener" class="text-link">app.brevo.com</a>:
           verify your sender email under <strong>Settings → Senders &amp; IP</strong>, create an API key
           under <strong>Settings → SMTP &amp; API → API Keys</strong>, and paste it below. Your key is
           stored encrypted and used only to send your reminders.
@@ -230,20 +230,20 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <div class="form-group">
             <label class="form-label" for="brevo_api_key">Brevo API key</label>
-            <input class="form-control-apple" type="password" id="brevo_api_key" name="brevo_api_key"
+            <input class="form-control" type="password" id="brevo_api_key" name="brevo_api_key"
                    autocomplete="off" placeholder="{% if cfg.brevo_api_key %}Saved — leave blank to keep it{% else %}xkeysib-…{% endif %}" />
           </div>
           <div class="form-group">
             <label class="form-label" for="brevo_sender_email">Sender email (verified in Brevo)</label>
-            <input class="form-control-apple" type="email" id="brevo_sender_email" name="brevo_sender_email"
+            <input class="form-control" type="email" id="brevo_sender_email" name="brevo_sender_email"
                    value="{{ cfg.brevo_sender_email }}" required />
           </div>
           <div class="form-group">
             <label class="form-label" for="brevo_sender_name">Sender name shown to clients</label>
-            <input class="form-control-apple" type="text" id="brevo_sender_name" name="brevo_sender_name"
+            <input class="form-control" type="text" id="brevo_sender_name" name="brevo_sender_name"
                    maxlength="80" value="{{ cfg.brevo_sender_name if cfg.brevo_api_key else '' }}" placeholder="Your name or firm" />
           </div>
-          <button type="submit" class="btn-apple btn-primary-apple btn-save">
+          <button type="submit" class="btn btn-primary btn-save">
             <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save my Brevo account
           </button>
         </form>
@@ -252,14 +252,14 @@
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem;">
           <form method="POST" action="{{ url_for('reminders_brevo_test') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <button type="submit" class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send a test email to me</button>
+            <button type="submit" class="btn btn-secondary btn-sm"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send a test email to me</button>
           </form>
           <form method="POST" action="{{ url_for('reminders_brevo_save') }}"
                 data-confirm="Remove your Brevo account? Reminders will go out through the shared LexDesk sender instead."
                 data-confirm-title="Remove Brevo account?" data-confirm-ok="Remove" data-confirm-danger>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="action" value="remove" />
-            <button type="submit" class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove</button>
+            <button type="submit" class="btn btn-secondary btn-sm"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove</button>
           </form>
         </div>
         {% endif %}

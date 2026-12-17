@@ -36,7 +36,7 @@
 
   <!-- ── Navbar ──────────────────────────────────────────────────────────── -->
   {% if session.get('lawyer_id') %}
-  <nav class="navbar-apple">
+  <nav class="navbar">
     <a href="{{ url_for('dashboard') }}" class="nav-brand" aria-label="LexDesk, your cases">
       <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="26" height="26" />
       <span class="nav-brand-text">Lex<span>Desk</span></span>
@@ -143,7 +143,7 @@
     {% if messages %}
       <div style="max-width:1100px;margin:1rem auto;padding:0 1.5rem;">
         {% for cat, msg in messages %}
-          <div class="alert-apple alert-{{ 'success' if cat == 'success' else 'error' }}">
+          <div class="alert alert-{{ 'success' if cat == 'success' else 'error' }}">
             <i class="fa-solid {{ 'fa-circle-check' if cat == 'success' else 'fa-circle-xmark' }}"></i> {{ msg }}
           </div>
         {% endfor %}
@@ -224,7 +224,7 @@
       </div>
 
       <div class="modal-foot">
-        <button type="button" class="btn-apple btn-primary-apple" data-modal-close>Got it</button>
+        <button type="button" class="btn btn-primary" data-modal-close>Got it</button>
       </div>
     </div>
   </dialog>
@@ -273,8 +273,8 @@
       <div class="modal-head"><h2 id="confirm-title">Please confirm</h2></div>
       <div class="modal-body"><p id="confirm-text" class="confirm-text"></p></div>
       <div class="modal-foot confirm-foot">
-        <button type="button" class="btn-apple btn-secondary-apple" data-confirm-cancel>Cancel</button>
-        <button type="button" class="btn-apple btn-primary-apple" id="confirm-ok" data-confirm-ok>Continue</button>
+        <button type="button" class="btn btn-secondary" data-confirm-cancel>Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirm-ok" data-confirm-ok>Continue</button>
       </div>
     </div>
   </dialog>
@@ -296,7 +296,7 @@
         document.getElementById('confirm-text').textContent = msg;
         var ok = document.getElementById('confirm-ok');
         ok.textContent = form.getAttribute('data-confirm-ok') || 'Continue';
-        ok.className = 'btn-apple ' + (form.hasAttribute('data-confirm-danger') ? 'btn-danger-apple' : 'btn-primary-apple');
+        ok.className = 'btn ' + (form.hasAttribute('data-confirm-danger') ? 'btn-danger' : 'btn-primary');
         dlg.showModal();
         document.querySelector('[data-confirm-cancel]').focus();  // the safe choice is the default
       }

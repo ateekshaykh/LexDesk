@@ -32,12 +32,12 @@
         </div>
         <div class="wa-actions">
           <a href="{{ case.link }}" target="_blank" rel="noopener noreferrer"
-             class="btn-apple btn-wa btn-sm">
+             class="btn btn-wa btn-sm">
             <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Send on WhatsApp
           </a>
           <form method="POST" action="{{ url_for('whatsapp_mark_sent', case_id=case.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+            <button type="submit" class="btn btn-secondary btn-sm">
               <i class="fa-solid fa-check"></i> Mark as sent
             </button>
           </form>
@@ -64,7 +64,7 @@
         <div class="pending-meta">{{ case.client_name }} · {{ case.hearing_date | human_date }}</div>
         <div class="pending-meta">{{ case.reason }}</div>
       </div>
-      <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm" style="white-space:nowrap;">
+      <a href="{{ url_for('edit_case', case_id=case.id) }}" class="btn btn-secondary btn-sm" style="white-space:nowrap;">
         <i class="fa-solid fa-pen"></i> Edit case
       </a>
     </div>
@@ -84,7 +84,7 @@
     </p>
     <form method="POST" action="{{ url_for('whatsapp_digest_toggle') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <button type="submit" class="btn-apple btn-secondary-apple btn-sm">
+      <button type="submit" class="btn btn-secondary btn-sm">
         {% if digest_on %}<i class="fa-solid fa-bell-slash"></i> Turn off morning email
         {% else %}<i class="fa-solid fa-bell"></i> Turn on morning email{% endif %}
       </button>

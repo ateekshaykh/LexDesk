@@ -42,9 +42,9 @@
       {% endfor %}
     </ol>
     {% if not total %}
-    <a href="{{ url_for('add_case') }}" class="btn-apple btn-primary-apple btn-lg"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add your first case</a>
+    <a href="{{ url_for('add_case') }}" class="btn btn-primary btn-lg"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add your first case</a>
     {% elif next_step %}
-    <a href="{{ next_step.url }}" class="btn-apple btn-primary-apple start-cta">{{ next_step.cta }}</a>
+    <a href="{{ next_step.url }}" class="btn btn-primary start-cta">{{ next_step.cta }}</a>
     {% endif %}
   </section>
   {% endif %}
@@ -69,10 +69,10 @@
           {% elif c.whatsapp_ok and c.whatsapp_sent_for == c.hearing_date %}
             <span class="pill pill-ok"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Reminded on WhatsApp</span>
           {% elif c.whatsapp_ok %}
-            <a href="{{ url_for('whatsapp_reminders') }}" class="btn-apple btn-wa btn-sm"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Send on WhatsApp</a>
+            <a href="{{ url_for('whatsapp_reminders') }}" class="btn btn-wa btn-sm"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Send on WhatsApp</a>
           {% endif %}
           </div>
-          <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn-apple btn-secondary-apple btn-sm">Update hearing</a>
+          <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn btn-secondary btn-sm">Update hearing</a>
         </div>
       </div>
       {% endfor %}
@@ -93,7 +93,7 @@
         <a href="{{ url_for('view_case', case_id=c.id) }}" class="case-title-link">{{ c.title }}</a>
         <span class="fact-sub">Last hearing {{ c.hearing_date | human_date }} · {{ c.hearing_date | when_label }}</span>
       </div>
-      <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn-apple btn-secondary-apple btn-sm">Set next date</a>
+      <a href="{{ url_for('view_case', case_id=c.id) }}#update-hearing" class="btn btn-secondary btn-sm">Set next date</a>
     </div>
     {% endfor %}
   </section>
@@ -127,7 +127,7 @@
   <div class="dash-table-header">
     <h2 class="dash-table-title">All cases</h2>
     <details class="more-menu export-menu">
-      <summary class="btn-apple btn-secondary-apple btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</summary>
+      <summary class="btn btn-secondary btn-sm"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</summary>
       <div class="more-menu-list">
         <a href="{{ url_for('export_cases_csv', **base_args) }}"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Spreadsheet (CSV){% if base_args %} — filtered{% endif %}</a>
         <a href="{{ url_for('export_cause_list', **base_args) }}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Cause list (PDF){% if base_args %} — filtered{% endif %}</a>
@@ -139,12 +139,12 @@
   <form method="get" action="{{ url_for('dashboard') }}" class="dash-toolbar" id="case-filters">
     <div class="dash-search">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" name="q" id="case-search" class="form-control-apple"
+      <input type="search" name="q" id="case-search" class="form-control"
              placeholder="Search by case, client, court or phone" value="{{ filters.q }}"
              aria-label="Search cases" autocomplete="off" />
     </div>
     {% if filters.status %}<input type="hidden" name="status" value="{{ filters.status }}" />{% endif %}
-    <button type="submit" class="btn-apple btn-primary-apple btn-sm" id="search-btn">Search</button>
+    <button type="submit" class="btn btn-primary btn-sm" id="search-btn">Search</button>
 
     <div class="chip-row" role="group" aria-label="Filter by status">
       {% set all_args = dict(base_args) %}{% set _ = all_args.pop('status', None) %}
@@ -159,14 +159,14 @@
         <summary class="chip"><i class="fa-solid fa-sliders" aria-hidden="true"></i> More filters</summary>
         <div class="more-menu-list more-menu-form">
           <label class="form-label" for="court-filter">Court</label>
-          <select name="court" id="court-filter" class="form-control-apple js-auto-submit">
+          <select name="court" id="court-filter" class="form-control js-auto-submit">
             <option value="">All courts</option>
             {% for c in courts %}
             <option value="{{ c }}" {% if filters.court == c %}selected{% endif %}>{{ c }}</option>
             {% endfor %}
           </select>
           <label class="form-label" for="sort-filter">Sort by</label>
-          <select name="sort" id="sort-filter" class="form-control-apple js-auto-submit">
+          <select name="sort" id="sort-filter" class="form-control js-auto-submit">
             {% for key, label in sorts.items() %}
             <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -235,7 +235,7 @@
       </div>
 
       <div class="cr-actions">
-        <a href="{{ url_for('view_case', case_id=case.id) }}" class="btn-apple btn-secondary-apple btn-sm">Open</a>
+        <a href="{{ url_for('view_case', case_id=case.id) }}" class="btn btn-secondary btn-sm">Open</a>
         <details class="more-menu row-menu">
           <summary class="action-btn" aria-label="More actions for {{ case.title }}" title="More actions"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
           <div class="more-menu-list">
@@ -270,7 +270,7 @@
     <div class="empty-state-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
     <h3 class="empty-state-title">No matching cases</h3>
     <p class="empty-state-text">Nothing matches your search or filter. Try different words, or clear the filters to see all your cases.</p>
-    <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple btn-sm">Clear all filters</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm">Clear all filters</a>
   </div>
   {% endif %}
 

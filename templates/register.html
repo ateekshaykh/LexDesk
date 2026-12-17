@@ -19,7 +19,7 @@
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         {% for cat, msg in messages %}
-          <div class="alert-apple alert-{{ 'success' if cat == 'success' else 'error' }}">
+          <div class="alert alert-{{ 'success' if cat == 'success' else 'error' }}">
             <i class="fa-solid {{ 'fa-circle-check' if cat == 'success' else 'fa-circle-xmark' }}"></i> {{ msg }}
           </div>
         {% endfor %}
@@ -39,12 +39,12 @@
         <legend class="wizard-legend">Your sign-in details</legend>
         <div class="form-group">
           <label class="form-label" for="name">Full name <span class="req">*</span></label>
-          <input class="form-control-apple" type="text" id="name" name="name"
+          <input class="form-control" type="text" id="name" name="name"
                  placeholder="Adv. Riya Sharma" autocomplete="name" value="{{ f.get('name', '') }}" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="email">Email address <span class="req">*</span></label>
-          <input class="form-control-apple" type="email" id="email" name="email"
+          <input class="form-control" type="email" id="email" name="email"
                  placeholder="riya@lawfirm.in" autocomplete="username" inputmode="email"
                  autocapitalize="none" spellcheck="false" value="{{ f.get('email', '') }}" required />
         </div>
@@ -52,7 +52,7 @@
           <div class="form-group">
             <label class="form-label" for="password">Password <span class="req">*</span></label>
             <div class="pw-field">
-              <input class="form-control-apple" type="password" id="password" name="password"
+              <input class="form-control" type="password" id="password" name="password"
                      placeholder="At least {{ min_password_length }} characters"
                      minlength="{{ min_password_length }}" autocomplete="new-password" required />
               <button type="button" class="pw-toggle" data-toggle-password="password" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
@@ -61,14 +61,14 @@
           <div class="form-group">
             <label class="form-label" for="confirm_password">Confirm password <span class="req">*</span></label>
             <div class="pw-field">
-              <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
+              <input class="form-control" type="password" id="confirm_password" name="confirm_password"
                      placeholder="Type it again" minlength="{{ min_password_length }}"
                      autocomplete="new-password" required />
               <button type="button" class="pw-toggle" data-toggle-password="confirm_password" aria-label="Show password" aria-pressed="false"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
             </div>
           </div>
         </div>
-        <button type="button" class="btn-apple btn-primary-apple mt-2" id="wizard-next" hidden>Next →</button>
+        <button type="button" class="btn btn-primary mt-2" id="wizard-next" hidden>Next →</button>
       </fieldset>
 
       <!-- Step 2: your professional details -->
@@ -77,19 +77,19 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="phone">Phone number <span class="req">*</span></label>
-            <input class="form-control-apple" type="tel" id="phone" name="phone"
+            <input class="form-control" type="tel" id="phone" name="phone"
                    placeholder="+91 98765 43210" autocomplete="tel" value="{{ f.get('phone', '') }}" required />
           </div>
           <div class="form-group">
             <label class="form-label" for="bar_number">Bar Council number <span class="req">*</span></label>
-            <input class="form-control-apple" type="text" id="bar_number" name="bar_number"
+            <input class="form-control" type="text" id="bar_number" name="bar_number"
                    placeholder="MH/1234/2015" autocomplete="off" value="{{ f.get('bar_number', '') }}" required />
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="specialization">Area of practice <span class="opt">(optional)</span></label>
-          <input class="form-control-apple" type="text" id="specialization" name="specialization"
+          <input class="form-control" type="text" id="specialization" name="specialization"
                  placeholder="Criminal law, civil litigation, family law" autocomplete="off"
                  value="{{ f.get('specialization', '') }}" />
         </div>
@@ -103,7 +103,7 @@
           </label>
         </div>
 
-        <button type="submit" class="btn-apple btn-primary-apple mt-2">Create account</button>
+        <button type="submit" class="btn btn-primary mt-2">Create account</button>
         <button type="button" class="wizard-back" id="wizard-back" hidden>← Back</button>
       </fieldset>
 
@@ -112,7 +112,7 @@
     <div class="auth-divider"><span>Already have an account?</span></div>
 
     <div class="text-center">
-      <a href="{{ url_for('login') }}" class="link-apple">Sign in to LexDesk</a>
+      <a href="{{ url_for('login') }}" class="text-link">Sign in to LexDesk</a>
     </div>
 
   </div>

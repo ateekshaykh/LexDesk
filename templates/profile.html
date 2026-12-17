@@ -41,19 +41,19 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="name">Full Name</label>
-          <input class="form-control-apple" type="text" id="name" name="name"
+          <input class="form-control" type="text" id="name" name="name"
                  value="{{ lawyer.name }}" autocomplete="name" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="phone">Phone Number</label>
-          <input class="form-control-apple" type="tel" id="phone" name="phone"
+          <input class="form-control" type="tel" id="phone" name="phone"
                  value="{{ lawyer.phone }}" autocomplete="tel" required />
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="specialization">Area of Specialization</label>
-        <input class="form-control-apple" type="text" id="specialization" name="specialization"
+        <input class="form-control" type="text" id="specialization" name="specialization"
                value="{{ lawyer.specialization or '' }}"
                placeholder="e.g. Criminal Law, Civil Litigation" autocomplete="off" />
       </div>
@@ -62,23 +62,23 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="email_readonly">Email (change it below)</label>
-          <input class="form-control-apple" type="email" id="email_readonly" name="email_readonly"
+          <input class="form-control" type="email" id="email_readonly" name="email_readonly"
                  value="{{ lawyer.email }}" autocomplete="email" disabled
                  />
         </div>
         <div class="form-group">
           <label class="form-label" for="bar_number_readonly">Bar Council No. (cannot change)</label>
-          <input class="form-control-apple" type="text" id="bar_number_readonly" name="bar_number_readonly"
+          <input class="form-control" type="text" id="bar_number_readonly" name="bar_number_readonly"
                  value="{{ lawyer.bar_number }}" autocomplete="off" disabled
                  />
         </div>
       </div>
 
       <div style="display:flex;gap:0.75rem;margin-top:1.25rem;">
-        <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;">
+        <button type="submit" class="btn btn-primary" style="width:auto;padding:11px 28px;">
           Save Changes
         </button>
-        <a href="{{ url_for('dashboard') }}" class="btn-apple btn-secondary-apple">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">
           Cancel
         </a>
       </div>
@@ -98,22 +98,22 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="form-group">
         <label class="form-label" for="current_password">Current password</label>
-        <input class="form-control-apple" type="password" id="current_password" name="current_password"
+        <input class="form-control" type="password" id="current_password" name="current_password"
                autocomplete="current-password" required />
       </div>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="new_password">New password</label>
-          <input class="form-control-apple" type="password" id="new_password" name="new_password"
+          <input class="form-control" type="password" id="new_password" name="new_password"
                  autocomplete="new-password" minlength="{{ min_password_length }}" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="confirm_password">Confirm new password</label>
-          <input class="form-control-apple" type="password" id="confirm_password" name="confirm_password"
+          <input class="form-control" type="password" id="confirm_password" name="confirm_password"
                  autocomplete="new-password" minlength="{{ min_password_length }}" required />
         </div>
       </div>
-      <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
+      <button type="submit" class="btn btn-primary" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
         Change password
       </button>
     </form>
@@ -132,16 +132,16 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="new_email">New email address</label>
-          <input class="form-control-apple" type="email" id="new_email" name="new_email"
+          <input class="form-control" type="email" id="new_email" name="new_email"
                  autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="email_change_password">Your password</label>
-          <input class="form-control-apple" type="password" id="email_change_password" name="password"
+          <input class="form-control" type="password" id="email_change_password" name="password"
                  autocomplete="current-password" required />
         </div>
       </div>
-      <button type="submit" class="btn-apple btn-primary-apple" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
+      <button type="submit" class="btn btn-primary" style="width:auto;padding:11px 28px;margin-top:0.5rem;">
         Send confirmation link
       </button>
     </form>
@@ -156,7 +156,7 @@
     </p>
     <form method="POST" action="{{ url_for('signout_everywhere') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <button type="submit" class="btn-apple btn-secondary-apple">
+      <button type="submit" class="btn btn-secondary">
         <i class="fa-solid fa-right-from-bracket"></i> Sign out of all devices
       </button>
     </form>
@@ -171,7 +171,7 @@
       A ZIP file with your profile, all your cases, their history, your reminder log and every
       document you uploaded. Handy as a backup, and worth taking before you delete your account.
     </p>
-    <a href="{{ url_for('export_my_data') }}" class="btn-apple btn-secondary-apple">
+    <a href="{{ url_for('export_my_data') }}" class="btn btn-secondary">
       <i class="fa-solid fa-download"></i> Download my data
     </a>
   </div>
@@ -191,16 +191,16 @@
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="delete_password">Your password</label>
-          <input class="form-control-apple" type="password" id="delete_password" name="password"
+          <input class="form-control" type="password" id="delete_password" name="password"
                  autocomplete="current-password" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="delete_confirm">Type DELETE to confirm</label>
-          <input class="form-control-apple" type="text" id="delete_confirm" name="confirm"
+          <input class="form-control" type="text" id="delete_confirm" name="confirm"
                  autocomplete="off" placeholder="DELETE" required />
         </div>
       </div>
-      <button type="submit" class="btn-apple btn-danger-apple" style="margin-top:0.5rem;">
+      <button type="submit" class="btn btn-danger" style="margin-top:0.5rem;">
         <i class="fa-solid fa-trash"></i> Delete my account permanently
       </button>
     </form>

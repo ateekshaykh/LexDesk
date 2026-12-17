@@ -219,7 +219,7 @@ def test_tap_targets_on_a_phone_are_big_enough(live, phone, path):
     if path not in ("/", "/login", "/contact"):
         sign_in(phone, server, env)
     phone.goto(server.url + path)
-    small = phone.evaluate("""() => [...document.querySelectorAll('a.btn-apple, button.btn-apple, .home-signin, nav a, .site-footer a, .site-footer button')]
+    small = phone.evaluate("""() => [...document.querySelectorAll('a.btn, button.btn, .home-signin, nav a, .site-footer a, .site-footer button')]
         .filter(el => el.offsetParent !== null)
         .map(el => ({t: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30),
                      h: Math.round(el.getBoundingClientRect().height)}))
