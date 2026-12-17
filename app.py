@@ -626,7 +626,7 @@ def brevo_webhook():
 #  LEGAL_JURISDICTION. Change LEGAL_LAST_UPDATED whenever the wording changes.
 # ══════════════════════════════════════════════════════════════════════════════
 
-LEGAL_LAST_UPDATED = "3 November 2026"
+LEGAL_LAST_UPDATED = "17 December 2026"
 
 def _legal_context():
     return {
