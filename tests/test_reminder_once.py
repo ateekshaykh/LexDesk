@@ -82,7 +82,7 @@ def world(monkeypatch):
         "api_key": "k", "sender_email": "s@example.com", "sender_name": "n"})
     monkeypatch.setattr(reminder, "save_config", lambda lid, cfg: None)
     monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
-        "id": lid, "name": "Adv. Test", "email_verified_at": "x", "phone": "1"})
+        "id": lid, "name": "Adv. Test", "email_verified_at": "x", "bar_number": "B/1", "phone": "1"})
     monkeypatch.setattr(reminder, "count_emails_sent_today", lambda lid, since: 0)
     monkeypatch.setattr(reminder, "email_problems", lambda lid: {})
     monkeypatch.setattr(reminder, "claim_reminder", claim)

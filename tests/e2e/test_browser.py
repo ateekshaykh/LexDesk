@@ -148,13 +148,12 @@ def test_the_account_menu_switches_dark_mode(live, page):
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
 
 
-def test_registering_takes_two_short_steps(live, page):
+def test_registering_asks_only_for_name_email_and_password(live, page):
     server, _ = live
     page.goto(server.url + "/register")
-    assert page.locator("#step-2").is_hidden() and page.locator("#step-1").is_visible()
-    page.click("#wizard-next")                               # nothing filled in yet
+    assert page.locator("#phone").count() == 0 and page.locator("#bar_number").count() == 0
+    page.click("button[type=submit]")                        # nothing filled in yet
     assert "full name" in page.locator("#err-name").inner_text().lower()
-    assert page.locator("#step-1").is_visible()              # stays on step 1
     page.fill("#name", "Adv. Meera Rao")
     page.fill("#email", "not-an-email")
     page.press("#email", "Tab")                              # leaving the field checks it
@@ -162,13 +161,24 @@ def test_registering_takes_two_short_steps(live, page):
     page.fill("#email", "meera@example.com")
     assert page.locator("#err-email").is_hidden()            # the message clears as it is fixed
     page.fill("#password", "long-enough-1")
-    page.fill("#confirm_password", "long-enough-1")
-    page.click("#wizard-next")
-    assert page.locator("#step-2").is_visible() and page.locator("#phone").is_visible()
-    page.click("button[type=submit]")                        # step 2 is empty
-    assert "phone" in page.locator("#err-phone").inner_text().lower()
-    page.click("#wizard-back")
-    assert page.locator("#step-1").is_visible()
+    page.fill("#confirm_password", "different-1")
+    page.press("#confirm_password", "Tab")
+    assert "don't match" in page.locator("#err-confirm_password").inner_text().lower()
+
+
+def test_adding_the_bar_number_from_the_profile_page(live, page):
+    server, env = live
+    env.lawyer["bar_number"] = ""
+    sign_in(page, server, env)
+    page.goto(server.url + "/dashboard")
+    assert "Bar Council number" in page.locator(".verify-bar").last.inner_text()
+    page.click("text=Add it now")
+    page.wait_for_url("**/profile**")
+    page.fill("#bar_number", "MH/1234/2015")
+    page.click("button:has-text('Save Changes')")
+    assert env.lawyer["bar_number"] == "MH/1234/2015"
+    assert page.locator("#bar_number").count() == 0          # now locked
+    assert page.locator("#bar_number_readonly").input_value() == "MH/1234/2015"
 
 
 def test_search_updates_the_list_as_you_type(live, page):

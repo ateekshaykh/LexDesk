@@ -77,6 +77,7 @@ class Env:
         self.documents = {}       # case_id -> [(meta, bytes)]
         self.saved_docs = []
         self.deleted_accounts = []
+        self.new_lawyers = []     # accounts created through /register
         self.delivery_reports = []
 
 
@@ -87,6 +88,13 @@ def _soft_delete(e, cid):
             e.deleted.append(c)
             return True
     return False
+
+
+def _set_bar(e, number):
+    if (e.lawyer.get("bar_number") or "").strip():
+        return False
+    e.lawyer["bar_number"] = number
+    return True
 
 
 def _restore(e, cid):
@@ -140,6 +148,11 @@ def database_patches(e):
         "all_case_events":          lambda lid: [
             dict(case_title="t", created_at="2026-10-14", kind=k, summary=s) for _, k, s in e.events],
         "all_reminders":            lambda lid: [],
+        "save_lawyer":              lambda lawyer: e.new_lawyers.append(lawyer),
+        "_send_verification_email": lambda lid, base_url: None,
+        "update_lawyer":            lambda lid, name, phone, spec: e.lawyer.update(
+                                        name=name, phone=phone, specialization=spec),
+        "set_bar_number":           lambda lid, number: _set_bar(e, number),
         "delete_lawyer_account":    lambda lid: e.deleted_accounts.append(lid) or True,
     }
     return patches

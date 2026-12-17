@@ -107,7 +107,7 @@ def test_a_run_that_is_skipped_is_not_an_alert(monkeypatch, caplog):
 
 def test_one_lawyers_crash_is_logged_and_does_not_stop_the_rest(monkeypatch, caplog):
     monkeypatch.setattr(reminder, "load_lawyers", lambda: [
-        {"id": "bad", "email_verified_at": "x"}, {"id": "good", "email_verified_at": "x"}])
+        {"id": "bad", "email_verified_at": "x", "bar_number": "B/1"}, {"id": "good", "email_verified_at": "x", "bar_number": "B/1"}])
     monkeypatch.setattr(reminder, "load_config", lambda lid: {"reminders_enabled": True})
     monkeypatch.setattr(reminder, "load_lawyer_brevo",
                         lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""})

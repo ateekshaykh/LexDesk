@@ -602,6 +602,21 @@ def update_lawyer(lid: str, name: str, phone: str, specialization: str):
     finally:
         conn.close()
 
+def update_lawyer_bar_number(lid: str, bar_number: str) -> bool:
+    """Set the Bar Council number, only while the account has none yet.
+    Returns False if one is already saved (changing it goes through support)."""
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE lawyers SET bar_number = %s
+                    WHERE id = %s AND COALESCE(btrim(bar_number), '') = ''
+                """, (bar_number, lid))
+                return cur.rowcount > 0
+    finally:
+        conn.close()
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  CASES
 # ══════════════════════════════════════════════════════════════════════════════

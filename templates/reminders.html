@@ -10,7 +10,7 @@
   <p class="page-subtitle">LexDesk emails your clients before each hearing, so you don't have to chase them.</p>
 
   <!-- ── Status ─────────────────────────────────────────────────────────── -->
-  {% if email_unverified %}
+  {% if email_unverified or bar_number_missing %}
   <div class="agent-status-bar agent-hold">
   {% elif cfg.reminders_enabled %}
   <div class="agent-status-bar agent-on">
@@ -18,14 +18,16 @@
   <div class="agent-status-bar agent-off">
   {% endif %}
     <div class="agent-status-left">
-      <div class="agent-pulse {% if email_unverified %}pulse-amber{% elif cfg.reminders_enabled %}pulse-green{% else %}pulse-grey{% endif %}"></div>
+      <div class="agent-pulse {% if email_unverified or bar_number_missing %}pulse-amber{% elif cfg.reminders_enabled %}pulse-green{% else %}pulse-grey{% endif %}"></div>
       <div>
         <div class="agent-status-title">
-          {% if email_unverified %}Reminders are on hold{% elif cfg.reminders_enabled %}Reminders are on{% else %}Reminders are paused{% endif %}
+          {% if email_unverified or bar_number_missing %}Reminders are on hold{% elif cfg.reminders_enabled %}Reminders are on{% else %}Reminders are paused{% endif %}
         </div>
         <div class="agent-status-meta">
-          {% if email_unverified %}
-            Verify your email address and they start automatically. Use “Resend email” at the top of the page.
+          {% if email_unverified or bar_number_missing %}
+            {% if email_unverified %}Verify your email address (use “Resend email” at the top of the page).{% endif %}
+            {% if bar_number_missing %}Add your Bar Council number on your <a href="{{ url_for('profile') }}#bar-number">Profile</a> page.{% endif %}
+            They start automatically once that is done.
           {% else %}
             LexDesk checks every hour.
             {% if next_run %}Next check {{ next_run.strftime('%Y-%m-%d') | human_date }}, {{ next_run.strftime('%H:%M') | human_time }}.{% endif %}
@@ -34,7 +36,7 @@
         </div>
       </div>
     </div>
-    {% if not email_unverified %}
+    {% if not email_unverified and not bar_number_missing %}
     <form method="POST" action="{{ url_for('reminders_toggle') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       {% if cfg.reminders_enabled %}

@@ -25,7 +25,7 @@
         <h2>{{ lawyer.name }}</h2>
         <p>{{ lawyer.email }}</p>
         <p>{{ lawyer.phone }}</p>
-        <span class="profile-badge">Bar No: {{ lawyer.bar_number }}</span>
+        {% if lawyer.bar_number %}<span class="profile-badge">Bar No: {{ lawyer.bar_number }}</span>{% endif %}
         {% if lawyer.specialization %}
           <span class="profile-badge profile-badge-green">
             {{ lawyer.specialization }}
@@ -47,7 +47,8 @@
         <div class="form-group">
           <label class="form-label" for="phone">Phone Number</label>
           <input class="form-control" type="tel" id="phone" name="phone"
-                 value="{{ lawyer.phone }}" autocomplete="tel" required />
+                 value="{{ lawyer.phone }}" autocomplete="tel" />
+          {% if not lawyer.phone %}<p class="field-hint">Shown on your clients' reminder emails so they can call you.</p>{% endif %}
         </div>
       </div>
 
@@ -66,11 +67,18 @@
                  value="{{ lawyer.email }}" autocomplete="email" disabled
                  />
         </div>
-        <div class="form-group">
-          <label class="form-label" for="bar_number_readonly">Bar Council No. (cannot change)</label>
+        <div class="form-group" id="bar-number">
+          {% if lawyer.bar_number %}
+          <label class="form-label" for="bar_number_readonly">Bar Council number</label>
           <input class="form-control" type="text" id="bar_number_readonly" name="bar_number_readonly"
-                 value="{{ lawyer.bar_number }}" autocomplete="off" disabled
-                 />
+                 value="{{ lawyer.bar_number }}" autocomplete="off" disabled />
+          <p class="field-hint">To change it, <a href="{{ url_for('contact') }}">contact us</a>.</p>
+          {% else %}
+          <label class="form-label" for="bar_number">Bar Council number <span class="req">*</span></label>
+          <input class="form-control" type="text" id="bar_number" name="bar_number" maxlength="40"
+                 placeholder="MH/1234/2015" autocomplete="off" />
+          <p class="field-hint">Your clients' reminder emails say who they are from, so reminders stay off until you add this. You can add it once; changing it later goes through us.</p>
+          {% endif %}
         </div>
       </div>
 

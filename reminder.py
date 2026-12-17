@@ -688,6 +688,12 @@ class HearingReminderService:
             return {"sent": 0, "skipped": 0, "failed": 0, "unverified": True,
                     "reason": "Verify your email address to turn on reminders."}
 
+        # The reminder tells the client who it is from, including the Bar Council number,
+        # so reminders wait until the lawyer has added it on their Profile page.
+        if not self.dry_run and not (self._lawyer().get("bar_number") or "").strip():
+            return {"sent": 0, "skipped": 0, "failed": 0, "no_bar_number": True,
+                    "reason": "Add your Bar Council number on your Profile page to turn on reminders."}
+
         # Neither the lawyer's own Brevo account nor a shared sender is set up:
         # there is nothing to send with (and nothing to report as a failure).
         if (not self.dry_run and
@@ -948,6 +954,8 @@ def run_all_reminders():
         lid = lawyer["id"]
         if not lawyer.get("email_verified_at"):
             continue                       # reminders wait until the email is verified
+        if not (lawyer.get("bar_number") or "").strip():
+            continue                       # ...and until the Bar Council number is added
         try:
             if not load_config(lid).get("reminders_enabled", True):
                 continue

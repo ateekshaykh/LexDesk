@@ -551,3 +551,13 @@ def test_changing_the_email_leaves_other_accounts_alone():
     after = database.find_lawyer_by_id("b")
     assert after["email"] == before["email"] and after["session_version"] == before["session_version"]
 
+
+def test_the_bar_number_can_be_added_once_and_then_only_by_support():
+    _lawyer("a")
+    database.save_lawyer(dict(id="b", name="B", email="b@example.com", phone="", bar_number="",
+                              specialization="", password="h", registered_at="2026-01-01 10:00:00"))
+    assert database.update_lawyer_bar_number("b", "MH/1/2015") is True
+    assert database.find_lawyer_by_id("b")["bar_number"] == "MH/1/2015"
+    assert database.update_lawyer_bar_number("b", "OTHER/2") is False          # already set
+    assert database.update_lawyer_bar_number("a", "OTHER/3") is False          # a had one from the start
+    assert database.find_lawyer_by_id("a")["bar_number"] == "B/a"

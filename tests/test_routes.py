@@ -572,3 +572,80 @@ def test_checklist_on_an_empty_account_cannot_be_hidden_away(client, env):
     env.settings["checklist_hidden"] = "1"
     assert "Add your first case" in client.get("/dashboard").data.decode()
 
+
+# ── Bar Council number is added after signing up ──────────────────────────────
+
+REGISTER = {"name": "Adv. New", "email": "new@example.com", "password": "long-enough-1",
+            "confirm_password": "long-enough-1", "accept_terms": "1"}
+
+
+def test_signing_up_needs_only_name_email_and_password(anon, env, monkeypatch, A):
+    monkeypatch.setattr(A, "find_lawyer_by_email", lambda email: None)
+    r = anon.post("/register", data=REGISTER)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+    saved = env.new_lawyers[0]
+    assert saved["email"] == "new@example.com" and saved["bar_number"] == "" and saved["phone"] == ""
+
+
+@pytest.mark.parametrize("missing", ["name", "email", "password"])
+def test_signing_up_still_needs_the_basics(anon, env, monkeypatch, A, missing):
+    monkeypatch.setattr(A, "find_lawyer_by_email", lambda email: None)
+    anon.post("/register", data={**REGISTER, missing: ""})
+    assert env.new_lawyers == []
+
+
+def test_register_page_no_longer_asks_for_phone_or_bar_number(anon):
+    html = anon.get("/register").data.decode()
+    assert 'id="bar_number"' not in html and 'id="phone"' not in html and "wizard-next" not in html
+
+
+def test_a_missing_bar_number_shows_a_bar_and_puts_reminders_on_hold(client, env, reminders_page):
+    env.lawyer["bar_number"] = ""
+    html = client.get("/dashboard").data.decode()
+    assert "Reminders are off until you add your Bar Council number" in html and "#bar-number" in html
+    page = client.get("/reminders").data.decode()
+    assert "Reminders are on hold" in page and "Bar Council number" in page and "Pause reminders" not in page
+    env.lawyer["bar_number"] = "MH/1/2015"
+    assert "add your Bar Council number" not in client.get("/dashboard").data.decode()
+
+
+def test_profile_lets_you_add_the_number_once(client, env):
+    env.lawyer["bar_number"] = ""
+    assert 'name="bar_number"' in client.get("/profile").data.decode()
+    client.post("/profile", data={"name": "Adv. Test Lawyer", "phone": "999", "specialization": "",
+                                  "bar_number": "MH/1234/2015"})
+    assert env.lawyer["bar_number"] == "MH/1234/2015"
+    html = client.get("/profile").data.decode()
+    assert 'name="bar_number"' not in html and "contact us" in html
+    client.post("/profile", data={"name": "Adv. Test Lawyer", "phone": "999", "specialization": "",
+                                  "bar_number": "SOMETHING/ELSE"})
+    assert env.lawyer["bar_number"] == "MH/1234/2015"                  # cannot be changed here
+
+
+def test_an_overlong_bar_number_is_refused(client, env):
+    env.lawyer["bar_number"] = ""
+    client.post("/profile", data={"name": "A", "phone": "1", "specialization": "", "bar_number": "X" * 41})
+    assert env.lawyer["bar_number"] == ""
+
+
+def test_the_dashboard_bar_names_what_is_missing(client, env):
+    env.lawyer.update(bar_number="", phone="")
+    html = client.get("/dashboard").data.decode()
+    assert "Add your Bar Council number to turn on reminders, and your phone so clients can call you." in html
+    assert "Add them now" in html
+    env.lawyer.update(bar_number="", phone="999")
+    html = client.get("/dashboard").data.decode()
+    assert "add your Bar Council number.</strong>" in html and "so clients can call you." not in html.split("verify-bar")[-1].split("</strong>")[0]
+    env.lawyer.update(bar_number="MH/1/2015", phone="")               # reminders are not held for a missing phone
+    html = client.get("/dashboard").data.decode()
+    assert "Add your phone number" in html and "Reminders are off" not in html and "#phone" in html
+    env.lawyer.update(phone="999")
+    html = client.get("/dashboard").data.decode()
+    assert "Add your phone number" not in html and "Add your Bar Council" not in html
+
+
+def test_the_profile_phone_is_optional_and_can_be_added(client, env):
+    env.lawyer.update(phone="")
+    assert 'id="phone"' in client.get("/profile").data.decode()
+    client.post("/profile", data={"name": "Adv. Test Lawyer", "phone": "98100 00001", "specialization": ""})
+    assert env.lawyer["phone"] == "98100 00001"

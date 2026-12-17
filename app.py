@@ -56,7 +56,7 @@ from database import (
     load_reminders, append_reminder_log,
     load_config, save_config,
     load_lawyer_brevo, save_lawyer_brevo, clear_lawyer_brevo,
-    set_whatsapp_sent, get_lawyer_setting, set_lawyer_setting,
+    set_whatsapp_sent, get_lawyer_setting, set_lawyer_setting, update_lawyer_bar_number as set_bar_number,
     hash_plaintext_passwords,
 )
 from observability import setup_logging, init_sentry
@@ -415,8 +415,12 @@ def inject_verification_state():
     lawyer = getattr(g, "lawyer", None)
     unverified = (bool(lawyer) and not lawyer.get("email_verified_at")
                   and request.endpoint != "verify_email")
+    no_bar = (bool(lawyer) and not (lawyer.get("bar_number") or "").strip()
+              and request.endpoint != "verify_email")
     return {"email_unverified": unverified,
-            "email_unverified_address": lawyer["email"] if unverified else ""}
+            "email_unverified_address": lawyer["email"] if unverified else "",
+            "bar_number_missing": no_bar,
+            "phone_missing": bool(lawyer) and not (lawyer.get("phone") or "").strip()}
 
 
 @app.context_processor
@@ -670,9 +674,6 @@ def register():
     if request.method == "POST":
         name           = request.form.get("name",            "").strip()
         email          = request.form.get("email",           "").strip().lower()
-        phone          = request.form.get("phone",           "").strip()
-        bar_number     = request.form.get("bar_number",      "").strip()
-        specialization = request.form.get("specialization",  "").strip()
         password       = request.form.get("password",        "").strip()
         confirm        = request.form.get("confirm_password","").strip()
 
@@ -680,8 +681,8 @@ def register():
         def again():
             return render_template("register.html", form=request.form)
 
-        if not all([name, email, phone, bar_number, password]):
-            flash("Please fill in your name, email, phone number, Bar Council number and password.", "error")
+        if not all([name, email, password]):
+            flash("Please fill in your name, email and password.", "error")
             return again()
         if not is_valid_email(email):
             flash("Please enter a valid email address, like name@example.com.", "error")
@@ -703,9 +704,9 @@ def register():
             "id":             str(uuid.uuid4())[:8],
             "name":           name,
             "email":          email,
-            "phone":          phone,
-            "bar_number":     bar_number,
-            "specialization": specialization,
+            "phone":          "",
+            "bar_number":     "",           # added on the Profile page; reminders wait for it
+            "specialization": "",
             "password":       generate_password_hash(password),
             "registered_at":  local_now().strftime("%Y-%m-%d %H:%M:%S")
         }
@@ -714,7 +715,8 @@ def register():
                          args=(new_lawyer["id"], _public_base_url()),
                          name="verify-email", daemon=True).start()
         flash(f"Account created for {name}! We've emailed a link to {email} to verify "
-              "your address. You can sign in now; reminders switch on once you verify.",
+              "your address. You can sign in now. Reminders switch on once you verify it "
+              "and add your Bar Council number on your Profile page.",
               "success")
         return redirect(url_for("login"))
 
@@ -1743,6 +1745,15 @@ def profile():
         specialization = request.form.get("specialization", "").strip()
         update_lawyer(lawyer["id"], name, phone, specialization)
         session["lawyer"] = name
+        bar_number = request.form.get("bar_number", "").strip()
+        # The Bar Council number can be added once; changing it later goes through support.
+        if bar_number and not (lawyer.get("bar_number") or "").strip():
+            if len(bar_number) > 40:
+                flash("That Bar Council number is too long. Please check it.", "error")
+                return redirect(url_for("profile") + "#bar-number")
+            if set_bar_number(lawyer["id"], bar_number):
+                flash("Bar Council number saved. Reminders can now go out once your email is verified.", "success")
+                return redirect(url_for("profile"))
         flash("Profile updated successfully.", "success")
         return redirect(url_for("profile"))
     return render_template("profile.html", lawyer=lawyer,

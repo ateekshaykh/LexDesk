@@ -116,6 +116,27 @@
   </div>
   {% endif %}
 
+  <!-- ── Add-your-Bar-Council-number bar (signed-in accounts that have none yet) ── -->
+  {% if (bar_number_missing or phone_missing) and request.endpoint != 'profile' %}
+  <div class="verify-bar-wrap">
+    <div class="verify-bar" role="status">
+      <span class="verify-bar-text"><i class="fa-solid fa-id-card" aria-hidden="true"></i>
+        {% if bar_number_missing and phone_missing %}
+        <span><strong>Add your Bar Council number to turn on reminders, and your phone so clients can call you.</strong>
+        <span class="verify-bar-addr">Both appear on the reminder emails your clients receive.</span></span>
+        {% elif bar_number_missing %}
+        <span><strong>Reminders are off until you add your Bar Council number.</strong>
+        <span class="verify-bar-addr">It appears on the reminder emails your clients receive.</span></span>
+        {% else %}
+        <span><strong>Add your phone number.</strong>
+        <span class="verify-bar-addr">Clients see it on your reminder emails so they can call you.</span></span>
+        {% endif %}
+      </span>
+      <a class="verify-bar-btn" href="{{ url_for('profile') }}#{{ 'bar-number' if bar_number_missing else 'phone' }}">{% if bar_number_missing and phone_missing %}Add them now{% else %}Add it now{% endif %}</a>
+    </div>
+  </div>
+  {% endif %}
+
   <!-- ── Undo bar: shown after deleting a case, on every page, until the window closes ── -->
   {% if undo_case %}
   <div class="undo-wrap">

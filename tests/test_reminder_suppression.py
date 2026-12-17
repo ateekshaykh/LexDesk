@@ -45,7 +45,7 @@ def svc(monkeypatch):
         "api_key": "k", "sender_email": "s@example.com", "sender_name": "n"})
     monkeypatch.setattr(reminder, "save_config", lambda lid, cfg: None)
     monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
-        "id": lid, "name": "Adv. Test", "email_verified_at": "x", "phone": "1"})
+        "id": lid, "name": "Adv. Test", "email_verified_at": "x", "bar_number": "B/1", "phone": "1"})
     monkeypatch.setattr(reminder, "count_emails_sent_today", lambda lid, since: 0)
     monkeypatch.setattr(reminder, "email_problems", problems)
     monkeypatch.setattr(reminder, "send_email", send_email)
@@ -144,7 +144,7 @@ def _cfg(monkeypatch, own):
         "last_run": None, "brevo_api_key": "platform-key",
         "brevo_sender_email": "platform@example.com", "brevo_sender_name": "LexDesk Reminders"})
     monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
-        "id": lid, "name": "Adv. Rao", "email": "rao@example.com", "email_verified_at": "x"})
+        "id": lid, "name": "Adv. Rao", "email": "rao@example.com", "email_verified_at": "x", "bar_number": "B/1"})
     return reminder.HearingReminderService("L")
 
 
@@ -225,3 +225,31 @@ def test_a_failed_brevo_lookup_is_quiet_and_records_nothing(monkeypatch):
     assert reminder.sync_own_brevo_events("L", "bad") == 0
     monkeypatch.setattr(reminder.requests, "get", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
     assert reminder.sync_own_brevo_events("L", "bad") == 0
+
+
+# ── reminders wait for the Bar Council number ────────────────────────────────
+
+def test_a_lawyer_without_a_bar_number_sends_nothing(monkeypatch):
+    own = {"api_key": "k", "sender_email": "s@example.com", "sender_name": "n"}
+    service = _cfg(monkeypatch, own)
+    monkeypatch.setattr(reminder, "find_lawyer_by_id", lambda lid: {
+        "id": lid, "name": "Adv. New", "email": "new@example.com", "email_verified_at": "x", "bar_number": "  "})
+    service._lawyer_row = None                       # forget the account _cfg() already loaded
+    monkeypatch.setattr(reminder, "send_email", lambda *a, **k: pytest.fail("must not send"))
+    result = service.run()
+    assert result["no_bar_number"] is True and result["sent"] == 0
+    assert "Bar Council number" in result["reason"]
+
+
+def test_the_hourly_run_skips_lawyers_without_a_bar_number(monkeypatch):
+    ran = []
+    monkeypatch.setattr(reminder, "load_lawyers", lambda: [
+        {"id": "no-bar", "email_verified_at": "x", "bar_number": ""},
+        {"id": "has-bar", "email_verified_at": "x", "bar_number": "B/1"}])
+    monkeypatch.setattr(reminder, "load_config", lambda lid: {"reminders_enabled": True})
+    monkeypatch.setattr(reminder, "load_lawyer_brevo",
+                        lambda lid: {"api_key": "", "sender_email": "", "sender_name": ""})
+    monkeypatch.setattr(reminder, "_send_whatsapp_digest", lambda lawyer: False)
+    monkeypatch.setattr(reminder, "run_reminders", lambda lid, dry_run=False: ran.append(lid) or {"sent": 0})
+    reminder.run_all_reminders()
+    assert ran == ["has-bar"]
