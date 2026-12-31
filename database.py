@@ -17,6 +17,7 @@ so the rest of the app (app.py, reminder.py) needs zero changes.
 
 import logging
 import os
+import re
 import json
 import threading
 import time
@@ -602,18 +603,33 @@ def update_lawyer(lid: str, name: str, phone: str, specialization: str):
     finally:
         conn.close()
 
-def update_lawyer_bar_number(lid: str, bar_number: str) -> bool:
+def bar_number_key(number) -> str:
+    """The form used to spot the same number typed differently: letters and digit
+    groups only, upper case, without leading zeros ("mh-0123/2015" == "MH/123/2015")."""
+    parts = re.findall(r"[A-Za-z]+|\d+", number or "")
+    return "/".join(str(int(p)) if p.isdigit() else p.upper() for p in parts)
+
+
+def update_lawyer_bar_number(lid: str, bar_number: str) -> str:
     """Set the Bar Council number, only while the account has none yet.
-    Returns False if one is already saved (changing it goes through support)."""
+    Returns "saved", "taken" (another account has it) or "already_set"
+    (changing it goes through support)."""
+    key = bar_number_key(bar_number)
     conn = get_conn()
     try:
         with conn:
             with conn.cursor() as cur:
+                # One at a time, so two accounts can't claim the same number at once
+                cur.execute("SELECT pg_advisory_xact_lock(hashtext('lexdesk:bar_number'))")
+                cur.execute("""SELECT bar_number FROM lawyers
+                               WHERE id <> %s AND COALESCE(btrim(bar_number), '') <> ''""", (lid,))
+                if any(bar_number_key(r["bar_number"]) == key for r in cur.fetchall()):
+                    return "taken"
                 cur.execute("""
                     UPDATE lawyers SET bar_number = %s
                     WHERE id = %s AND COALESCE(btrim(bar_number), '') = ''
                 """, (bar_number, lid))
-                return cur.rowcount > 0
+                return "saved" if cur.rowcount > 0 else "already_set"
     finally:
         conn.close()
 

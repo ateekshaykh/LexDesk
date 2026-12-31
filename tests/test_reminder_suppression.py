@@ -253,3 +253,11 @@ def test_the_hourly_run_skips_lawyers_without_a_bar_number(monkeypatch):
     monkeypatch.setattr(reminder, "run_reminders", lambda lid, dry_run=False: ran.append(lid) or {"sent": 0})
     reminder.run_all_reminders()
     assert ran == ["has-bar"]
+
+
+def test_the_email_says_the_bar_number_comes_from_the_lawyer():
+    parts = reminder.build_email(
+        {"title": "t", "client_name": "c", "hearing_date": "2026-12-20", "hearing_time": "10:00",
+         "court_name": "HC"}, "first", {"name": "Adv. A", "bar_number": "MH/1/2015", "email": "a@b.co"})
+    carrying = [p for p in parts if "(as provided by the lawyer): MH/1/2015" in p]
+    assert len(carrying) == 2                                   # the plain-text and the HTML versions

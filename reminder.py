@@ -186,7 +186,7 @@ def build_email(case, reminder_type="first", lawyer=None):
     plain += f"Court     : {court}\n\n"
     plain += "Please carry all necessary documents and be present on time.\n\n"
     plain += f"Regards,\n{lw_name or 'Your lawyer'}\n"
-    if lw_bar:   plain += f"Bar Council No.: {lw_bar}\n"
+    if lw_bar:   plain += f"Bar Council No. (as provided by the lawyer): {lw_bar}\n"
     if lw_phone: plain += f"Phone: {lw_phone}\n"
     if lw_email: plain += f"Email: {lw_email}\n"
     plain += ("\n(Sent via LexDesk. Replies to this message are not read; "
@@ -207,7 +207,7 @@ def build_email(case, reminder_type="first", lawyer=None):
     # are shown as plain text (never links), and only the ones provided.
     contact_lines = ""
     if lw_bar:
-        contact_lines += f"Bar Council No.: {_esc(lw_bar)}<br>"
+        contact_lines += f"Bar Council No. (as provided by the lawyer): {_esc(lw_bar)}<br>"
     if lw_phone:
         contact_lines += f"Phone: {_esc(lw_phone)}<br>"
     if lw_email:

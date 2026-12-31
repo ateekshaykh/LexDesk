@@ -1735,6 +1735,16 @@ def reminders_toggle():
 #  PROFILE
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _plausible_bar_number(text):
+    """A lenient shape check, not verification: state councils write numbers in
+    different ways (MH/1234/2015, D/123/2010, UP 1234-15), so this only turns away
+    obvious non-numbers such as "abc" or a bare phone number."""
+    return (4 <= len(text) <= 40
+            and re.fullmatch(r"[A-Za-z0-9 ./()\-]+", text) is not None
+            and re.search(r"\d", text) is not None
+            and not text.replace(" ", "").isdigit())
+
+
 @app.route("/profile", methods=["GET","POST"])
 def profile():
     if login_required(): return redirect(url_for("login"))
@@ -1748,10 +1758,16 @@ def profile():
         bar_number = request.form.get("bar_number", "").strip()
         # The Bar Council number can be added once; changing it later goes through support.
         if bar_number and not (lawyer.get("bar_number") or "").strip():
-            if len(bar_number) > 40:
-                flash("That Bar Council number is too long. Please check it.", "error")
+            if not _plausible_bar_number(bar_number):
+                flash("That doesn't look like a Bar Council number. Enter it as it appears on your "
+                      "enrolment certificate, for example MH/1234/2015.", "error")
                 return redirect(url_for("profile") + "#bar-number")
-            if set_bar_number(lawyer["id"], bar_number):
+            outcome = set_bar_number(lawyer["id"], bar_number)
+            if outcome == "taken":
+                flash("That Bar Council number is already on another LexDesk account. "
+                      "If it is yours, please contact us.", "error")
+                return redirect(url_for("profile") + "#bar-number")
+            if outcome == "saved":
                 flash("Bar Council number saved. Reminders can now go out once your email is verified.", "success")
                 return redirect(url_for("profile"))
         flash("Profile updated successfully.", "success")

@@ -649,3 +649,25 @@ def test_the_profile_phone_is_optional_and_can_be_added(client, env):
     assert 'id="phone"' in client.get("/profile").data.decode()
     client.post("/profile", data={"name": "Adv. Test Lawyer", "phone": "98100 00001", "specialization": ""})
     assert env.lawyer["phone"] == "98100 00001"
+
+
+@pytest.mark.parametrize("typed", ["abc", "1", "9990000000", "99900 00000", "MH/<b>/1", "no number here"])
+def test_things_that_are_not_bar_numbers_are_refused(client, env, typed):
+    env.lawyer["bar_number"] = ""
+    r = client.post("/profile", data={"name": "A", "phone": "1", "specialization": "", "bar_number": typed})
+    assert r.headers["Location"].endswith("#bar-number") and env.lawyer["bar_number"] == ""
+
+
+@pytest.mark.parametrize("typed", ["MH/1234/2015", "D/123/2010", "UP 1234-15", "MAH/55/1982", "1234/2015"])
+def test_the_usual_ways_of_writing_a_bar_number_are_accepted(client, env, typed):
+    env.lawyer["bar_number"] = ""
+    client.post("/profile", data={"name": "A", "phone": "1", "specialization": "", "bar_number": typed})
+    assert env.lawyer["bar_number"] == typed
+
+
+def test_a_number_on_another_account_is_refused_however_it_is_typed(client, env):
+    env.lawyer["bar_number"] = ""
+    env.other_bar_numbers = ["MH/0123/2015"]
+    client.post("/profile", data={"name": "A", "phone": "1", "specialization": "", "bar_number": "mh-123-2015"})
+    assert env.lawyer["bar_number"] == ""
+    assert "already on another LexDesk account" in client.get("/profile").data.decode()

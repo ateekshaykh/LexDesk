@@ -556,8 +556,16 @@ def test_the_bar_number_can_be_added_once_and_then_only_by_support():
     _lawyer("a")
     database.save_lawyer(dict(id="b", name="B", email="b@example.com", phone="", bar_number="",
                               specialization="", password="h", registered_at="2026-01-01 10:00:00"))
-    assert database.update_lawyer_bar_number("b", "MH/1/2015") is True
+    assert database.update_lawyer_bar_number("b", "MH/1/2015") == "saved"
     assert database.find_lawyer_by_id("b")["bar_number"] == "MH/1/2015"
-    assert database.update_lawyer_bar_number("b", "OTHER/2") is False          # already set
-    assert database.update_lawyer_bar_number("a", "OTHER/3") is False          # a had one from the start
+    assert database.update_lawyer_bar_number("b", "OTHER/2") == "already_set"
+    assert database.update_lawyer_bar_number("a", "OTHER/3") == "already_set"
     assert database.find_lawyer_by_id("a")["bar_number"] == "B/a"
+
+
+def test_a_bar_number_cannot_be_taken_by_a_second_account():
+    _lawyer("a")                                           # holds B/a
+    database.save_lawyer(dict(id="c", name="C", email="c@example.com", phone="", bar_number="",
+                              specialization="", password="h", registered_at="2026-01-01 10:00:00"))
+    assert database.update_lawyer_bar_number("c", "b - a") == "taken"
+    assert database.find_lawyer_by_id("c")["bar_number"] == ""

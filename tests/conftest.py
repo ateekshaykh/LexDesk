@@ -78,6 +78,7 @@ class Env:
         self.saved_docs = []
         self.deleted_accounts = []
         self.new_lawyers = []     # accounts created through /register
+        self.other_bar_numbers = []   # numbers held by other accounts
         self.delivery_reports = []
 
 
@@ -91,10 +92,13 @@ def _soft_delete(e, cid):
 
 
 def _set_bar(e, number):
+    from database import bar_number_key
+    if bar_number_key(number) in {bar_number_key(n) for n in e.other_bar_numbers}:
+        return "taken"
     if (e.lawyer.get("bar_number") or "").strip():
-        return False
+        return "already_set"
     e.lawyer["bar_number"] = number
-    return True
+    return "saved"
 
 
 def _restore(e, cid):
